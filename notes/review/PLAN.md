@@ -1,6 +1,6 @@
 # Plan
 
-**Current position:** 0.2.0 is released (#223). The next release is 0.3.0, tracked in #225 (DECISIONS #134). The walkthrough's phases and the teardown (DECISIONS #106) are finished; their record is `LOG.md` and `DECISIONS.md`, and their material is archived at commit `3c12aa3` by #227 (DECISIONS #135).
+**Current position:** 0.3.0 is released (#239, #225 closed 2026-11-27). Work since then comes from downstream use at catalogue scale: sparse construction (#263) and threaded sparse kernels (#264) are merged; the larger-than-memory design (#265) is open. The walkthrough's phases and the teardown (DECISIONS #106) are finished; their record is `LOG.md` and `DECISIONS.md`, and their material is archived at commit `3c12aa3` by #227 (DECISIONS #135).
 
 ## Stages to 0.3.0
 
@@ -25,8 +25,16 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | | #257 | Renames from the API review (no shims before 1.0) | done (#258) |
 | | #248 | Audit suspected duplicate tests | done (#261) |
 | | #218 | Document and verify qp posterior inputs | done (#260) |
-| | #239 | Docs pass and first beta release | beta metadata in review; publication and citation checks pending |
-| | #225 | Reconcile the release tracker | close after #239 and the final evidence audit |
+| | #239 | Docs pass and first beta release | done (#262): v0.3.0 released |
+| | #225 | Reconcile the release tracker | done |
+
+## After 0.3.0: catalogue scale
+
+| Issue | Item | Status |
+|---|---|---|
+| #263 | Sparse, chunked construction for every likelihood constructor | done (#266, DECISIONS #152) |
+| #264 | Sparse kernels in row blocks on threads | done (#267, DECISIONS #153) |
+| #265 | Catalogues larger than memory (design) | open |
 
 ## Deferred ideas
 

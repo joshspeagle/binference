@@ -561,3 +561,12 @@ Append-only. One entry per working session (or per step within a long session).
 - #218 (PR #260) merged. The qp histogram example checks posterior masses and
   the effect of the interim prior on likelihood ratios.
 - #239: add the Zenodo concept DOI established by the v0.2.0 archive.
+
+## 2026-12-06
+
+- #263 (PR #266) merged. Every `from_*` constructor takes `sparse=` and `rtol=` and
+  builds in blocks of `BLOCK_ENTRIES`; `sparse=None` stores CSR below 10% fill for all of
+  them (DECISIONS #152). The `rtol` default stays open in QUESTIONS.
+- #264 (PR #267) merged after merging `main`; fast and slow suites pass on the combined
+  code. Sparse `L @ x`, `L.T @ y` and Gibbs label draws run in row blocks on threads
+  (DECISIONS #153).
