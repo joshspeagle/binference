@@ -53,11 +53,22 @@ The engines spend these passes differently:
    chain. Each process gets an equal share of the cores for its linear algebra. The
    random streams are the same as in a serial run, so the draws agree up to rounding.
    In scripts on macOS and Windows, put the call under `if __name__ == "__main__":`.
-2. **Use sparse likelihoods.** Narrow likelihoods on many bins are mostly zeros.
-   `lk.to_sparse(rtol=1e-8)` drops entries below `rtol` times each row's largest
-   value. Sparse storage pays when only a small share of entries is non-zero.
-   `from_samples` chooses sparse storage itself below its limit
-   ({doc}`defaults <../reference/defaults>`).
+2. **Use sparse likelihoods.** Narrow likelihoods on many bins are mostly zeros, or
+   nearly so. Every `from_*` constructor takes `rtol=`, which drops entries below
+   `rtol` times each row's largest value, and `sparse=`. With the default
+   `sparse=None` the result is stored sparse when few enough entries are left
+   ({doc}`defaults <../reference/defaults>`). `lk.to_sparse(rtol=...)` does the same to
+   likelihoods you already have. Sparse storage pays when only a small share of
+   entries is non-zero.
+
+   Smooth likelihoods, such as Gaussians, are never exactly zero, so they stay dense
+   unless you set `rtol`. Set it when a dense table would not fit in memory
+   ([Memory](#memory)), or when each likelihood covers a small share of the bins. The
+   default, `rtol=0`, keeps every entry exactly. Truncation changes the likelihood:
+   each object's $L_i\cdot\rho$ falls by at most `rtol` times its largest $L_{ik}$.
+   That is a small relative change unless the population puts almost no mass where
+   the object's likelihood peaks. Per-object records, such as
+   `meta["outside_fraction"]`, are computed before truncation.
 3. **Compress duplicates.** `lk.compress()` merges identical rows into one weighted
    row. Binned photometry, discrete measurements and unfolding data often shrink by
    orders of magnitude, and inference is unchanged.
@@ -74,7 +85,13 @@ The engines spend these passes differently:
 ## Memory
 
 A dense float64 likelihood matrix takes $8NK$ bytes: 160 MB for $N=10^6$ and $K=20$.
-Sparse storage keeps 12 bytes per non-zero entry. The per-object methods
+Sparse storage keeps 12 bytes per non-zero entry: 8 for the value and 4 for its column.
+Beyond $2^{31}$ entries it keeps 16, and it adds 4 or 8 bytes per row. The constructors
+build the matrix in blocks of rows of at most `BLOCK_ENTRIES` entries
+({doc}`defaults <../reference/defaults>`), and store each block before the next. A
+sparse build therefore holds about twice the stored entries and a few blocks, never the
+$8NK$ bytes of the dense matrix. The exception is `from_density` with a function, which
+returns every row at once. The per-object methods
 (`assignment_probabilities`, `predict_proba`, `log_predictive`) work through the objects
 `chunk` at a time, so beyond their output they hold only one chunk's rows. A response
 inferred with the population is the exception: its rows differ per draw, so those

@@ -5,6 +5,30 @@ All notable changes to binference are recorded here. The format follows
 [Semantic Versioning](https://semver.org/) as the contributing guide's "Breaking
 changes" section sets out.
 
+## [Unreleased]
+
+### Added
+
+- `Likelihoods.from_gaussian`, `from_density`, `from_table`, `from_log`, `from_binned`
+  and `from_samples` take `rtol=`, which drops entries below that fraction of each row's
+  largest likelihood, and all of them take `sparse=`, which `from_samples` had. The
+  default, `rtol=0`, keeps every entry exactly. They build the table in blocks of rows
+  (`likelihoods.BLOCK_ENTRIES` entries) and store each block before the next, so a
+  sparse build never holds the dense $N \times K$ table, except `from_density` with a
+  function. Per-object records such as `meta["outside_fraction"]` are computed before
+  truncation.
+
+### Changed
+
+- With the default `sparse=None`, every `from_*` constructor stores its likelihoods
+  sparse when fewer than 10% of the entries are non-zero, as `from_samples` did. Before,
+  `from_gaussian`, `from_density`, `from_log` and `from_binned` always stored them dense,
+  `from_table` kept the input's storage, and `from_samples(smooth="kde")` stored them
+  dense. Now narrow likelihoods whose far bins underflow to zero, mostly-zero dense tables
+  and banded responses can be stored sparse. A sparse table passed to `from_table` stays
+  sparse. The values are the same; seeded fits can differ by rounding, because sparse and
+  dense kernels sum in different orders. Pass `sparse=False` for dense storage.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
