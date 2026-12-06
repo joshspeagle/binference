@@ -443,3 +443,121 @@ def test_per_object_meta_follows_subsets_and_drops():
     g = Likelihoods.from_gaussian(np.array([0.2, 0.5, 0.8]), bins, 0.1)
     assert g[1:].meta["gaussian_mean"].shape == (2, 1)
     assert "gaussian_mean" not in Likelihoods(np.ones((3, 5)), bins).compress().meta
+
+
+# ---------------------------------------------------------------- storage (#263)
+def _constructors(rng):
+    """One build per constructor, each a function of its storage options."""
+    b1, blog = Bins.linear(0, 10, 40), Bins.log(1, 100, 30)
+    grid = Bins.grid(np.linspace(0, 1, 21), np.linspace(0, 1, 16))
+    mu, sig = rng.uniform(-1, 11, 60), rng.uniform(0.05, 2, 60)
+    mu2 = rng.uniform(0, 1, (40, 2))
+    cov = np.array([[0.01, 0.006], [0.006, 0.01]])
+    table = rng.random((50, 40)) ** 6
+    samples = rng.normal(5, 1, (30, 200))
+    R = np.eye(30) * 0.8 + np.eye(30, k=1) * 0.1 + np.eye(30, k=-1) * 0.1
+    response = Response(R, Bins.linear(0, 1, 30))
+    counts = rng.integers(1, 5, 30)
+    return {
+        "gaussian": lambda **o: Likelihoods.from_gaussian(mu, b1, sig, **o),
+        "gaussian on a log measure": lambda **o: Likelihoods.from_gaussian(
+            mu + 20, blog, 3.0, **o
+        ),
+        "gaussian on a grid": lambda **o: Likelihoods.from_gaussian(mu2, grid, 0.05, **o),
+        "correlated gaussian": lambda **o: Likelihoods.from_gaussian(mu2[:8], grid, cov=cov, **o),
+        "distributions": lambda **o: Likelihoods.from_density(
+            [stats.norm(m, s) for m, s in zip(mu, sig, strict=True)], b1, kind="likelihood", **o
+        ),
+        "posterior function": lambda **o: Likelihoods.from_density(
+            lambda z: stats.norm.pdf(z[None, :], mu[:, None], 1.0), blog, interim="flat", **o
+        ),
+        "table": lambda **o: Likelihoods.from_table(
+            table, Bins.log(1, 100, 40), kind="likelihood", representation="mass", **o
+        ),
+        "posterior table": lambda **o: Likelihoods.from_table(table, b1, interim="flat", **o),
+        "log table": lambda **o: Likelihoods.from_log(np.log(table), b1, **o),
+        "samples": lambda **o: Likelihoods.from_samples(samples, b1, kind="likelihood", **o),
+        "binned": lambda **o: Likelihoods.from_binned(response, counts=counts, **o),
+    }
+
+
+@pytest.mark.parametrize("name", list(_constructors(np.random.default_rng(0))))
+def test_every_constructor_gives_the_same_likelihoods_in_blocks_and_in_either_storage(
+    name, monkeypatch
+):
+    build = _constructors(np.random.default_rng(0))[name]
+    whole = build(sparse=False)
+    monkeypatch.setattr(binference.likelihoods, "BLOCK_ENTRIES", 100)  # a few rows a block
+    blocks = build(sparse=True)
+    assert blocks.is_sparse and not whole.is_sparse
+    np.testing.assert_array_equal(blocks.toarray(), whole.toarray())
+    np.testing.assert_array_equal(blocks.log_scale, whole.log_scale)
+    if "outside_fraction" in whole.meta:
+        np.testing.assert_allclose(
+            blocks.meta["outside_fraction"], whole.meta["outside_fraction"], atol=1e-14
+        )
+
+
+def _dense(a):
+    return a.toarray() if sp.issparse(a) else a
+
+
+@pytest.mark.parametrize("name", ["gaussian on a grid", "posterior table", "samples"])
+def test_rtol_drops_exactly_the_entries_below_rtol_times_the_row_maximum(name):
+    build = _constructors(np.random.default_rng(1))[name]
+    exact, cut = build(), build(rtol=0.05)
+    L = exact.toarray()
+    np.testing.assert_array_equal(cut.toarray(), np.where(L >= 0.05, L, 0.0))
+    np.testing.assert_array_equal(cut.toarray().max(axis=1), 1.0)
+    np.testing.assert_array_equal(cut.log_scale, exact.log_scale)
+    # per-object metadata comes from the values before truncation
+    for key in ("outside_fraction", "sample_sum"):
+        if key in exact.meta:
+            np.testing.assert_array_equal(_dense(cut.meta[key]), _dense(exact.meta[key]))
+
+
+def test_sparse_none_stores_sparse_only_below_the_fill_limit():
+    bins = Bins.linear(0, 10, 200)
+    mean = np.linspace(1, 9, 30)
+    assert not Likelihoods.from_gaussian(mean, bins, 0.1).is_sparse  # smooth: no zeros
+    stored = []
+    for rtol in (1e-2, 1e-8):  # 6% and 12% of the entries kept
+        fill = Likelihoods.from_gaussian(mean, bins, 0.1, rtol=rtol, sparse=False).nnz / 6000
+        stored.append(Likelihoods.from_gaussian(mean, bins, 0.1, rtol=rtol).is_sparse)
+        assert stored[-1] == (fill < 0.1)
+    assert stored == [True, False]
+    assert Likelihoods.from_gaussian(mean, bins, 0.1, sparse=True).is_sparse
+    # a sparse table stays sparse, whatever its fill
+    table = sp.csr_array(np.ones((3, 4)))
+    assert Likelihoods.from_table(table, Bins.linear(0, 1, 4), kind="likelihood").is_sparse
+
+
+def test_a_sparse_build_holds_the_stored_entries_and_a_block_not_the_dense_table(monkeypatch):
+    import tracemalloc
+
+    monkeypatch.setattr(binference.likelihoods, "BLOCK_ENTRIES", 2**15)  # 256 kB a block
+    edges = np.linspace(0, 1, 61)
+    bins = Bins.grid(edges, edges)
+    mean = np.random.default_rng(2).uniform(0, 1, (3000, 2))
+    dense = 8 * mean.shape[0] * bins.K  # 86 MB
+    tracemalloc.start()
+    try:
+        lk = Likelihoods.from_gaussian(mean, bins, 1 / 60, rtol=1e-4)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert lk.is_sparse and lk.nnz < 0.03 * mean.shape[0] * bins.K
+    assert peak < 8e6 < dense / 10
+
+
+@pytest.mark.parametrize("rtol", [-0.1, np.nan, 1.5])
+def test_rtol_outside_zero_to_one_raises_naming_rtol(rtol):
+    bins = Bins.linear(0, 1, 4)
+    with pytest.raises(ValueError, match="rtol"):
+        Likelihoods.from_gaussian([0.5], bins, 0.1, rtol=rtol)
+    with pytest.raises(ValueError, match="rtol"):
+        Likelihoods.from_table(np.ones((2, 4)), bins, kind="likelihood", rtol=rtol)
+    with pytest.raises(ValueError, match="rtol"):
+        Likelihoods(np.ones((2, 4)), bins).to_sparse(rtol=rtol)
+    with pytest.raises(ValueError, match="sparse"):
+        Likelihoods.from_gaussian([0.5], bins, 0.1, sparse="yes")

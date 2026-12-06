@@ -7,7 +7,7 @@ import inspect
 import pickle
 from collections.abc import Callable, Iterable, Sequence
 from functools import partial
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 import scipy.sparse as sp
@@ -254,6 +254,9 @@ FEW_SAMPLES_SHARE = 0.1
 REPRESENTATION_SHARE = 0.5
 #: Relative tolerance within which a posterior row counts as summing to one.
 REPRESENTATION_RTOL = 1e-2
+#: Constructors build and store likelihoods in blocks of rows with at most this many
+#: entries (at least one row), so they hold the stored values and a few blocks.
+BLOCK_ENTRIES = 2**20
 
 
 def _record_outside(lk: Likelihoods, outside: np.ndarray, enabled: bool) -> None:
@@ -406,34 +409,68 @@ class Likelihoods:
         log: bool = False,
         fractional_weights: bool = False,
     ) -> None:
+        self._setup(
+            _table_rows(values, log),
+            bins,
+            representation=representation,
+            sparse=sp.issparse(values),  # stored as given
+            weights=weights,
+            selection=selection,
+            selection_mode=selection_mode,
+            drop_empty=drop_empty,
+            fractional_weights=fractional_weights,
+        )
+
+    # ------------------------------------------------------------- internals
+    @classmethod
+    def _build(cls, rows: _Rows, bins: Bins | Basis | None, **options: Any) -> Likelihoods:
+        """Likelihoods from ``rows``, with the options of :meth:`_setup`."""
+        lk = cls.__new__(cls)
+        lk._setup(rows, bins, **options)
+        return lk
+
+    def _setup(
+        self,
+        rows: _Rows,
+        bins: Bins | Basis | None,
+        *,
+        representation: Representation = "density",
+        sparse: bool | None = None,
+        rtol: float = 0.0,
+        weights: Any = None,
+        selection: Any = None,
+        selection_mode: str | None = None,
+        drop_empty: bool = False,
+        fractional_weights: bool = False,
+    ) -> None:
+        # the constructor's work after reading the input: rows stored by _store
         if representation not in ("density", "mass"):
             raise ValueError(
                 f"representation must be 'density' or 'mass'; got {representation!r}."
             )
         meta: dict[str, Any] = {"source": "values", "representation": representation}
-        if log:
-            norm, log_scale = _normalise_log(values)
-        else:
-            norm, log_scale = _normalise_linear(values)
-        N, K = norm.shape
-        bins = Bins.categories(K) if bins is None else bins
+        bins = Bins.categories(rows.k) if bins is None else bins
         if not isinstance(bins, Bins | Basis):
             raise TypeError("bins must be a binference.Bins or Basis instance.")
         basis = as_basis(bins)
-        if basis.K != K:
-            raise ValueError(f"values have K={K} columns but bins have K={basis.K}.")
+        if basis.K != rows.k:
+            raise ValueError(f"values have K={rows.k} columns but bins have K={basis.K}.")
+        weights = _check_weights(weights, rows.n, fractional_weights)
         if representation == "mass":
-            vol = np.asarray(basis.bins.volumes, dtype=float)
-            norm = _scale_columns(norm, 1.0 / vol)
-            norm, extra = _normalise_linear(norm)
-            log_scale = log_scale + extra
-        weights = _check_weights(weights, N, fractional_weights)
+            inv_vol, masses = 1.0 / np.asarray(basis.bins.volumes, dtype=float), rows.block
+
+            def block(sl: slice) -> tuple[Any, np.ndarray]:
+                norm, log_scale = masses(sl)
+                norm, extra = _normalise_linear(_scale_columns(norm, inv_vol))
+                return norm, log_scale + extra
+
+            rows = rows._replace(block=block)
+        norm, log_scale = _store(rows, sparse, rtol)
         if not basis.is_identity:
             norm, log_scale = _project_values(norm, log_scale, basis.matrix)
         sel = _as_selection(selection, selection_mode, basis)
         self._init_from_parts(norm, log_scale, basis, weights, sel, meta, drop_empty)
 
-    # ------------------------------------------------------------- internals
     def _init_from_parts(self, norm, log_scale, basis, weights, selection, meta, drop_empty=False):
         empty = ~np.isfinite(log_scale)
         if np.any(empty):
@@ -583,13 +620,8 @@ class Likelihoods:
             Entries below this fraction of their row's maximum are dropped; in
             ``[0, 1]``, and the maximum itself is always kept.
         """
-        if not 0.0 <= rtol <= 1.0:
-            raise ValueError(f"rtol must lie in [0, 1]; got {rtol}.")
-        M = sp.csr_array(self._values, copy=True)  # never touch this object's storage
-        if rtol > 0:
-            M.data[M.data < rtol] = 0.0
-        M.eliminate_zeros()
-        return self._copy(norm=M)
+        norm, _ = _store(_table_rows(self._values), True, rtol)  # copies: never in place
+        return self._copy(norm=norm)
 
     def subset(self, idx: Any) -> Likelihoods:
         """Rows ``idx`` (any NumPy index) as a new object.
@@ -773,7 +805,15 @@ class Likelihoods:
 
     # ----------------------------------------------------------- constructors
     @classmethod
-    def from_log(cls, log_values: Any, bins: Bins | None = None, **kwargs: Any) -> Likelihoods:
+    def from_log(
+        cls,
+        log_values: Any,
+        bins: Bins | None = None,
+        *,
+        sparse: bool | None = None,
+        rtol: float = 0.0,
+        **kwargs: Any,
+    ) -> Likelihoods:
         """Build from log-likelihoods (``-inf`` marks zero likelihood).
 
         Parameters
@@ -782,10 +822,18 @@ class Likelihoods:
             Log-likelihoods.
         bins : Bins or Basis, optional
             The support; ``None`` gives categories.
+        sparse : bool, optional
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` stores them sparse when fewer than 10% of the entries
+            are non-zero (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest value, in
+            ``[0, 1]``; ``0`` keeps every entry exactly.
         **kwargs
             Further arguments of :class:`Likelihoods`.
         """
-        lk = cls(log_values, bins, log=True, **kwargs)
+        rows = _table_rows(log_values, log=True)
+        lk = cls._build(rows, bins, sparse=sparse, rtol=rtol, **kwargs)
         lk.meta["source"] = "log_values"
         return lk
 
@@ -801,6 +849,8 @@ class Likelihoods:
         representation: Representation | None = None,
         interim_representation: Representation | None = None,
         log: bool = False,
+        sparse: bool | None = None,
+        rtol: float = 0.0,
         weights: Any = None,
         selection: Any = None,
         selection_mode: str | None = None,
@@ -837,6 +887,14 @@ class Likelihoods:
             unequal volume, where the two readings differ.
         log : bool, optional
             The values are logarithms (``-inf`` allowed; dense only).
+        sparse : bool, optional
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` keeps a sparse table sparse, and stores a dense one
+            sparse when fewer than 10% of the entries are non-zero
+            (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest likelihood, in
+            ``[0, 1]``; ``0`` keeps every entry exactly.
         weights : array_like (N,), optional
             Integer multiplicity of each object; ``None`` gives every object weight one.
         selection : array_like (K,), callable or Selection, optional
@@ -858,22 +916,57 @@ class Likelihoods:
             raise ValueError(
                 f"representation must be 'mass' or 'density'; got {representation!r}."
             )
+        rows = _table_rows(values, log)
+        if posterior:
+            if rows.k != bins.K:
+                raise ValueError(f"values have {rows.k} columns but bins have K={bins.K}.")
+            if not log:  # the check reads row sums, so it needs the values at their own scale
+                raw = values if sp.issparse(values) else np.asarray(values, dtype=float)
+                _check_posterior_representation(
+                    raw, np.asarray(bins.volumes, dtype=float), representation
+                )
+        if sparse is None and sp.issparse(values):
+            sparse = True  # stored dense, a sparse table could need far more memory
         tail = _common(weights, selection, selection_mode, drop_empty, fractional_weights)
-        if not posterior:
-            lk = cls(values, bins, representation=representation, log=log, **tail)
+        return cls._from_rows(
+            rows,
+            bins,
+            interim=interim if posterior else None,
+            representation=representation,
+            interim_representation=interim_representation,
+            sparse=sparse,
+            rtol=rtol,
+            **tail,
+        )
+
+    @classmethod
+    def _from_rows(
+        cls,
+        rows: _Rows,
+        bins: Bins,
+        *,
+        interim: InterimPrior | None,
+        representation: Representation,
+        interim_representation: Representation | None = None,
+        **options: Any,
+    ) -> Likelihoods:
+        """:meth:`from_table` on ``rows``: likelihoods, or posteriors with ``interim``;
+        ``options`` as for :meth:`_setup`."""
+        if interim is None:
+            lk = cls._build(rows, bins, representation=representation, **options)
             lk.meta["source"] = "table"
             return lk
-        P, _ = _normalise_log(values) if log else _normalise_linear(values)
-        if P.shape[1] != bins.K:
-            raise ValueError(f"values have {P.shape[1]} columns but bins have K={bins.K}.")
         vol = np.asarray(bins.volumes, dtype=float)
-        if not log:  # the check reads row sums, so it needs the values at their own scale
-            raw = values if sp.issparse(values) else np.asarray(values, dtype=float)
-            _check_posterior_representation(raw, vol, representation)
-        if representation == "density":
-            P = _scale_columns(P, vol)
         Pi = _interim_masses(interim, bins, interim_representation)
-        lk = cls(_divide_interim(P, Pi, "Posteriors"), bins, **tail)
+        posteriors = rows.block
+
+        def block(sl: slice) -> tuple[Any, np.ndarray]:
+            P, _ = posteriors(sl)
+            if representation == "density":
+                P = _scale_columns(P, vol)
+            return _normalise_linear(_divide_interim(P, Pi, "Posteriors"))
+
+        lk = cls._build(rows._replace(block=block), bins, **options)
         lk.meta.update(source="posteriors", representation=representation, interim_prior_masses=Pi)
         return lk
 
@@ -894,6 +987,7 @@ class Likelihoods:
         selection: Any = None,
         selection_mode: str | None = None,
         sparse: bool | None = None,
+        rtol: float = 0.0,
         drop_empty: bool = False,
         fractional_weights: bool = False,
         min_samples: int = 20,
@@ -951,8 +1045,13 @@ class Likelihoods:
         sample_weights : array_like or sequence of arrays, optional
             Importance weights for the samples (same layout as ``samples``).
         sparse : bool, optional
-            Store the result sparsely. Defaults to sparse when fewer than 10%
-            of entries are non-zero (``_kernels.SPARSE_FILL``).
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` stores them sparse when fewer than 10% of the entries
+            are non-zero (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest likelihood, in
+            ``[0, 1]``; ``0`` keeps every entry exactly. The sums kept for
+            :meth:`sample_variance` keep every entry.
         min_samples : int
             Warn if more than 10% of the objects have fewer effective samples
             inside the bins than this.
@@ -997,6 +1096,7 @@ class Likelihoods:
             raise ValueError("smooth='kde' needs 1-D bins without a mask.")
         if not floor >= 0:
             raise ValueError(f"floor must be non-negative; got {floor}.")
+        _check_storage(sparse, rtol)
         flat, obj_ids, idx, sw, n_obj = _bin_samples(samples, bins, sample_weights)
         density = Density.coerce(interim, interim_representation)
         Pi = density.masses(bins)
@@ -1058,9 +1158,6 @@ class Likelihoods:
             est = _kde_masses(u, rows, w, n_obj, bins.u_edges[0], h) / du
             est *= to_counts(est)[:, None]
             est += floor
-        if sparse is None:
-            sparse = smooth is None and floor == 0 and S1.nnz < kern.SPARSE_FILL * n_obj * bins.K
-        values = sp.csr_array(est) if sparse else (est.toarray() if sp.issparse(est) else est)
         short = n_eff < min_samples
         if short.mean() > FEW_SAMPLES_SHARE:
             warn(
@@ -1069,9 +1166,11 @@ class Likelihoods:
                 "bins or floor= help).",
                 InputWarning,
             )
-        lk = cls(
-            values,
+        lk = cls._build(
+            _table_rows(est),
             bins,
+            sparse=sparse,
+            rtol=rtol,
             **_common(weights, selection, selection_mode, drop_empty, fractional_weights),
         )
         lk.meta.update(source="samples", interim_prior_masses=Pi)
@@ -1146,6 +1245,8 @@ class Likelihoods:
         fractional_weights: bool = False,
         tol: float = 1e-3,
         max_depth: int = 12,
+        sparse: bool | None = None,
+        rtol: float = 0.0,
         warn_outside: bool = True,
     ) -> Likelihoods:
         r"""Likelihoods for Gaussian measurements :math:`d_i \sim \mathcal N(z, \sigma_i^2)`.
@@ -1179,6 +1280,14 @@ class Likelihoods:
             average.
         max_depth : int, optional
             Most refinements of the adaptive quadrature.
+        sparse : bool, optional
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` stores them sparse when fewer than 10% of the entries
+            are non-zero (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest likelihood, in
+            ``[0, 1]``; ``0`` keeps every entry exactly. The table is built in blocks of
+            rows, so with ``rtol > 0`` and sparse storage it never needs ``8NK`` bytes.
         warn_outside : bool, optional
             Warn when many objects have most of their likelihood outside the bins.
         weights : array_like (N,), optional
@@ -1209,9 +1318,12 @@ class Likelihoods:
             raise ValueError(f"mean must have shape {shapes}; got {np.shape(mean)}.")
         if not np.all(np.isfinite(mu)):
             raise ValueError("mean must be finite.")
+        _check_storage(sparse, rtol)
         tail = _common(weights, selection, selection_mode, drop_empty, fractional_weights)
+        N = mu.shape[0]
+        log_inside = np.empty(N)  # each object's log mass in the active bins, before rtol
         if cov is not None:
-            nd, N = bins.ndim, mu.shape[0]
+            nd = bins.ndim
             C = np.asarray(cov, dtype=float)
             if C.shape == (nd, nd):
                 C = np.broadcast_to(C, (N, nd, nd))
@@ -1226,12 +1338,18 @@ class Likelihoods:
             if np.any(np.abs(C - np.swapaxes(C, 1, 2)) > 1e-10 * scale):
                 raise ValueError("cov must be symmetric for every object.")
             if np.any(np.abs(C) * (1 - np.eye(nd)) > 1e-12 * scale):  # correlated: cubature
-                logL, log_mass = _correlated_gaussian(mu, C, bins, tol, max_depth)
-                lk = cls(logL, bins, log=True, **tail)
+
+                def correlated(sl: slice) -> tuple[np.ndarray, np.ndarray]:
+                    logL, log_mass = _correlated_gaussian(mu[sl], C[sl], bins, tol, max_depth)
+                    log_inside[sl] = special.logsumexp(log_mass, axis=1)
+                    return _normalise_log(logL)
+
+                rows = _Rows(N, bins.K, correlated)
+                lk = cls._build(rows, bins, sparse=sparse, rtol=rtol, **tail)
                 lk.meta.update(source="gaussian")
                 _attach_per_object(lk, gaussian_mean=mu, gaussian_cov=np.array(C))
                 lk.meta["gaussian_options"] = {"tol": tol, "max_depth": max_depth}
-                _record_outside(lk, _outside(special.logsumexp(log_mass, axis=1)), warn_outside)
+                _record_outside(lk, _outside(log_inside), warn_outside)
                 return lk
             sigma = np.sqrt(var)  # independent axes (correlations below 1e-12): exact
         sig = np.asarray(sigma, dtype=float)
@@ -1258,41 +1376,46 @@ class Likelihoods:
         # per axis: exact log masses, and bin averages (in u on non-linear measures),
         # summed over the axes of each active bin; with a basis the averages on the
         # quadrature cells are projected onto the axis's component factors
-        logL = log_mass = 0.0
         factors = None if grid is bins else basis.axis_masses(grid)
-        for d, (e, m, j, mu_d, sig_d) in enumerate(
-            zip(grid.edges, grid.measures, bins.cell_index, mu.T, sig.T, strict=True)
-        ):
-            x = (e[None, :] - mu_d[:, None]) / sig_d[:, None]
-            lm = log_interval_masses(
-                special.log_ndtr(x), special.log_ndtr(-x), 0.5 * special.erf(x / np.sqrt(2))
-            )
-            if m == Measure.linear():
-                avg = lm - np.log(np.diff(e))[None, :]
-            else:
-                avg = bin_log_average(
-                    partial(_log_gauss_rows, mu=mu_d, sig=sig_d),
-                    Bins(e, measure=m),
-                    rows=mu.shape[0],
-                    tol=tol,
-                    max_depth=max_depth,
+
+        def independent(sl: slice) -> tuple[np.ndarray, np.ndarray]:
+            logL = log_mass = 0.0
+            for d, (e, m, j, mu_d, sig_d) in enumerate(
+                zip(grid.edges, grid.measures, bins.cell_index, mu[sl].T, sig[sl].T, strict=True)
+            ):
+                x = (e[None, :] - mu_d[:, None]) / sig_d[:, None]
+                lm = log_interval_masses(
+                    special.log_ndtr(x), special.log_ndtr(-x), 0.5 * special.erf(x / np.sqrt(2))
                 )
-            if factors is not None:
-                top = np.max(avg, axis=1, keepdims=True)
-                top = np.where(np.isfinite(top), top, 0.0)
-                with np.errstate(divide="ignore"):
-                    avg = np.log(np.asarray(np.exp(avg - top) @ factors[d])) + top
-                lm, j_mass = special.logsumexp(lm, axis=1, keepdims=True), slice(None)  # total
-            else:
-                j_mass = j
-            logL = logL + avg[:, j]
-            log_mass = log_mass + lm[:, j_mass]
-        lk = cls(logL, bins, log=True, **tail)
+                if m == Measure.linear():
+                    avg = lm - np.log(np.diff(e))[None, :]
+                else:
+                    avg = bin_log_average(
+                        partial(_log_gauss_rows, mu=mu_d, sig=sig_d),
+                        Bins(e, measure=m),
+                        rows=mu_d.size,
+                        tol=tol,
+                        max_depth=max_depth,
+                    )
+                if factors is not None:
+                    top = np.max(avg, axis=1, keepdims=True)
+                    top = np.where(np.isfinite(top), top, 0.0)
+                    with np.errstate(divide="ignore"):
+                        avg = np.log(np.asarray(np.exp(avg - top) @ factors[d])) + top
+                    lm, j_mass = special.logsumexp(lm, axis=1, keepdims=True), slice(None)  # total
+                else:
+                    j_mass = j
+                logL = logL + avg[:, j]
+                log_mass = log_mass + lm[:, j_mass]
+            log_inside[sl] = special.logsumexp(log_mass, axis=1)
+            return _normalise_log(logL)
+
+        lk = cls._build(_Rows(N, bins.K, independent), bins, sparse=sparse, rtol=rtol, **tail)
         lk.meta.update(source="gaussian")
         # kept so that true values can be drawn from the likelihood within bins
         _attach_per_object(lk, gaussian_mean=mu, gaussian_sigma=np.array(sig))
         lk.meta["gaussian_options"] = {"tol": tol, "max_depth": max_depth}  # for a rebuild
-        _record_outside(lk, _outside(special.logsumexp(log_mass, axis=1)), warn_outside)
+        _record_outside(lk, _outside(log_inside), warn_outside)
         return lk
 
     @classmethod
@@ -1310,6 +1433,8 @@ class Likelihoods:
         max_depth: int = 12,
         n_sub: int | None = None,
         bounded: bool = False,
+        sparse: bool | None = None,
+        rtol: float = 0.0,
         weights: Any = None,
         selection: Any = None,
         selection_mode: str | None = None,
@@ -1375,6 +1500,15 @@ class Likelihoods:
             then reads 13/8 the points in 1-D, a jump takes about log2(1 / tol)
             refinements, and an integrable singularity on an edge would refine to
             ``max_depth``. Ignored with ``n_sub``.
+        sparse : bool, optional
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` stores them sparse when fewer than 10% of the entries
+            are non-zero (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest likelihood, in
+            ``[0, 1]``; ``0`` keeps every entry exactly. Distributions are integrated
+            in blocks of rows, so with ``rtol > 0`` and sparse storage the table never
+            needs ``8NK`` bytes; a function returns every row at once, so its table does.
         weights : array_like (N,), optional
             Integer multiplicity of each object; ``None`` gives every object weight one.
         selection : array_like (K,), callable or Selection, optional
@@ -1404,10 +1538,11 @@ class Likelihoods:
             "n_sub": n_sub,
             "jumps": bounded,
         }
+        _check_storage(sparse, rtol)
         log_inside = None
-        if callable(density):
+        if callable(density):  # it returns every row at once, so they are averaged together
             logf = density if log else (lambda z: _log_nonneg(density(z)))
-            log_avg = bin_log_average(logf, bins, **quad)
+            rows = _table_rows(bin_log_average(logf, bins, **quad), log=True)
         else:
             dists = list(density) if isinstance(density, Iterable) else []
             if not dists or not all(_is_distribution(d) for d in dists):
@@ -1416,44 +1551,52 @@ class Likelihoods:
                     "for a single object)."
                 )
             if bins.ndim == 1 and all(_has_cdf(d) for d in dists):
-                one = _one_family(dists)
-                if one is None:
-                    log_mass = np.stack([_dist_log_masses(d, bins.edges[0]) for d in dists])
-                else:  # one call for all
-                    log_mass = _dist_log_masses(one, bins.edges[0])
-                log_mass = log_mass[:, bins.cell_index[0]]
-                log_inside = special.logsumexp(log_mass, axis=1)
-            if log_inside is not None and (posterior or bins.measures[0] == Measure.linear()):
-                log_avg = log_mass - np.log(bins.volumes)  # exact
-            elif not all(_has_pdf(d) for d in dists):
+                log_inside = np.empty(len(dists))
+            exact = log_inside is not None and (posterior or bins.measures[0] == Measure.linear())
+            if not exact and not all(_has_pdf(d) for d in dists):
                 raise TypeError(
                     "Distributions need a logpdf or pdf here: a cdf gives exact bin masses only "
                     "for posteriors or likelihoods on 1-D bins with a linear measure."
                 )
-            else:
-                log_avg = bin_log_average(
-                    _rows_logpdf(dists, bins.ndim), bins, rows=len(dists), **quad
-                )
+
+            def block(sl: slice) -> tuple[np.ndarray, np.ndarray]:
+                part = dists[sl]
+                if log_inside is not None:
+                    one = _one_family(part)
+                    if one is None:
+                        log_mass = np.stack([_dist_log_masses(d, bins.edges[0]) for d in part])
+                    else:  # one call for all
+                        log_mass = _dist_log_masses(one, bins.edges[0])
+                    log_mass = log_mass[:, bins.cell_index[0]]
+                    log_inside[sl] = special.logsumexp(log_mass, axis=1)
+                if exact:
+                    log_avg = log_mass - np.log(bins.volumes)  # exact
+                else:
+                    log_avg = bin_log_average(
+                        _rows_logpdf(part, bins.ndim), bins, rows=len(part), **quad
+                    )
+                return _normalise_log(log_avg)
+
+            rows = _Rows(len(dists), bins.K, block)
         if posterior:  # the interim prior gets the same quadrature as the values
             interim = Density.from_masses(
                 _interim_masses(
                     interim, bins, interim_representation, tol, max_depth, n_sub, bounded
                 )
             )
-        lk = cls.from_table(
-            log_avg,
+        lk = cls._from_rows(
+            rows,
             bins,
-            kind=kind,
-            interim=interim,
+            interim=interim if posterior else None,
             representation="density",
-            log=True,
+            sparse=sparse,
+            rtol=rtol,
             **_common(weights, selection, selection_mode, drop_empty, fractional_weights),
         )
         lk.meta["source"] = "density"
         if bins.ndim == 1:  # the likelihood at points, for value draws (DECISIONS #50)
             if callable(density):
-                n_in = log_avg.shape[0]
-                _keep_within(lk, n_in, "rows", n_in, density, log, interim_z)
+                _keep_within(lk, rows.n, "rows", rows.n, density, log, interim_z)
             elif all(_has_pdf(d) for d in dists):
                 _keep_within(lk, len(dists), "dists", dists, interim_z)
         if log_inside is not None:
@@ -1467,6 +1610,8 @@ class Likelihoods:
         *,
         counts: Any = None,
         values: Any = None,
+        sparse: bool | None = None,
+        rtol: float = 0.0,
         fractional_weights: bool = False,
     ) -> Likelihoods:
         r"""Binned measurements: counts per measured bin, or measured values, and a response.
@@ -1492,6 +1637,14 @@ class Likelihoods:
             Measured value of each object, binned by :meth:`Response.index`;
             values outside the measured bins are left out with a warning. Give exactly one of
             ``counts`` and ``values``.
+        sparse : bool, optional
+            Store the likelihoods as a sparse CSR array (``True``) or a dense array
+            (``False``). ``None`` stores them sparse when fewer than 10% of the entries
+            are non-zero (``_kernels.SPARSE_FILL``), counted after ``rtol``.
+        rtol : float, optional
+            Drop entries below this fraction of their row's largest likelihood, in
+            ``[0, 1]``; ``0`` keeps every entry exactly. The efficiency keeps every
+            entry.
         fractional_weights : bool
             Accept non-integer (for example weighted) counts, which give a
             pseudo-likelihood.
@@ -1535,9 +1688,11 @@ class Likelihoods:
                 "or give the response a row there (a response tallied from events and left "
                 "uncertain, not .fixed(), has one)."
             )
-        lk = cls(
-            rows[keep],
+        lk = cls._build(
+            _table_rows(rows[keep]),
             response.truth_bins,
+            sparse=sparse,
+            rtol=rtol,
             weights=c[keep],
             selection=response._selection(),
             fractional_weights=fractional_weights,
@@ -1694,6 +1849,70 @@ def _normalise_log(log_values: Any):
         L = np.exp(np.subtract(lv, m[:, None], out=lv), out=lv)
     L[np.isinf(m)] = 0.0
     return L, m
+
+
+class _Rows(NamedTuple):
+    """An ``(n, k)`` table built in blocks: ``block(rows)``, for a slice of rows, returns
+    their values normalised to a largest value of one in each row and their log scales."""
+
+    n: int
+    k: int
+    block: Callable[[slice], tuple[Any, np.ndarray]]
+
+
+def _table_rows(values: Any, log: bool = False) -> _Rows:
+    """The rows of the table ``values`` (log-values if ``log``) of shape ``(N, K)``."""
+    t = sp.csr_array(values) if sp.issparse(values) else np.asarray(values, dtype=float)
+    normalise = _normalise_log if log else _normalise_linear
+    if t.ndim != 2 or t.shape[1] < 2:
+        normalise(t)  # raises the error for this shape
+    n = t.shape[0]
+    return _Rows(n, t.shape[1], lambda sl: normalise(t if sl.stop - sl.start == n else t[sl]))
+
+
+def _check_storage(sparse: Any, rtol: Any) -> None:
+    if sparse not in (None, True, False):
+        raise ValueError(f"sparse must be True, False or None; got {sparse!r}.")
+    if not 0.0 <= rtol <= 1.0:
+        raise ValueError(f"rtol must lie in [0, 1]; got {rtol}.")
+
+
+def _store(rows: _Rows, sparse: bool | None, rtol: float) -> tuple[Any, np.ndarray]:
+    """Build ``rows`` a block at a time, drop entries below ``rtol`` (of their row's
+    largest, which is one), and store them: as a CSR array if ``sparse``, dense if not,
+    and with ``sparse=None`` as CSR when fewer than ``kern.SPARSE_FILL`` of the entries
+    are left. Returns the values and the rows' log scales."""
+    # DECISIONS #77. Memory: the stored entries and a block; the dense table only when a
+    # block is dense, until the total fill decides the storage
+    _check_storage(sparse, rtol)
+    dense, parts, scales, nnz = None, [], [], 0
+    for sl in chunk_slices(rows.n, max(1, BLOCK_ENTRIES // max(rows.k, 1))):
+        norm, log_scale = rows.block(sl)
+        if rtol > 0:  # the block is a fresh copy: truncate in place
+            entries = norm.data if sp.issparse(norm) else norm
+            entries[entries < rtol] = 0.0
+        if sp.issparse(norm):
+            norm.eliminate_zeros()
+        count = norm.nnz if sp.issparse(norm) else np.count_nonzero(norm)
+        nnz += count
+        scales.append(log_scale)
+        if sparse if sparse is not None else count < kern.SPARSE_FILL * norm.shape[0] * rows.k:
+            parts.append((sl, sp.csr_array(norm)))
+        else:  # into the dense table (part None)
+            if dense is None:
+                dense = np.empty((rows.n, rows.k))
+            dense[sl] = norm.toarray() if sp.issparse(norm) else norm
+            parts.append((sl, None))
+    if sparse is None:
+        sparse = nnz < kern.SPARSE_FILL * rows.n * rows.k
+    log_scale = np.concatenate(scales)
+    if not sparse:
+        for sl, part in parts:
+            if part is not None:
+                dense[sl] = part.toarray()
+        return dense, log_scale
+    parts = [sp.csr_array(dense[sl]) if part is None else part for sl, part in parts]
+    return (parts[0] if len(parts) == 1 else sp.csr_array(sp.vstack(parts))), log_scale
 
 
 def _check_posterior_representation(P, vol: np.ndarray, representation: str) -> None:
