@@ -1813,8 +1813,9 @@ def _normalise_linear(values: Any):
         rmax = _csr_row_max(L)
         with np.errstate(divide="ignore"):
             log_scale = np.log(rmax)
-        # in place on the copy; rows without entries (rmax = 0) have nothing to scale
-        L.data *= np.repeat(1.0 / np.where(rmax > 0, rmax, 1.0), np.diff(L.indptr))
+        # in place on the copy, dividing so each row's largest is exactly one (a product
+        # with the reciprocal can leave 1 - 2^-53); rows without entries have nothing to scale
+        L.data /= np.repeat(np.where(rmax > 0, rmax, 1.0), np.diff(L.indptr))
         return L, log_scale
     L = np.array(values, dtype=float)
     if L.ndim != 2:
