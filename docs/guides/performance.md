@@ -71,7 +71,8 @@ The engines spend these passes differently:
 6. **Threads.** Dense likelihoods use NumPy's BLAS threads for the matrix–vector
    products. Sparse likelihoods with at least two million stored entries are split into
    row blocks of about a million entries. Their products and Gibbs' label draws then run
-   on as many threads as BLAS may use. That is every core by default, an equal share per
+   on as many threads as BLAS may use (Gibbs with integer weights draws its counts on one
+   thread). That is every core by default, an equal share per
    process for parallel chains, and one under `OMP_NUM_THREADS=1`. The labels for a seed
    do not depend on the number of threads. For many small fits, set `OMP_NUM_THREADS=1`
    and run the fits in parallel instead.
@@ -88,7 +89,7 @@ The engines spend these passes differently:
    | $L x$ | 16 ms | 14 ms | 8 ms |
    | $L^\top y$ | 16 ms | 14 ms | 8 ms |
 
-   Thirty Gibbs draws of one chain took 13.1 s with 0.3.0's kernels, 8.9 s with the row
+   Thirty Gibbs draws of one chain (best of three) took 13.1 s with 0.3.0's label sampler, 8.9 s with the row
    blocks on one thread and 9.8 s on 16 threads. The fit used `mock_2d(20000)` on a $100\times100$ grid,
    stored sparse with `to_sparse(1e-8)`, about 1,800 entries per row.
 

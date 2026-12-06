@@ -4,6 +4,7 @@ checks, options and failure modes."""
 import pickle
 import time
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -673,6 +674,33 @@ def test_row_blocks_follow_the_matrix_arrays_and_are_dropped_with_it(rng, monkey
     np.testing.assert_allclose(kern.matvec(L, x), L @ x, rtol=1e-13)
     del L  # the blocks must not keep the matrix's arrays alive
     assert key not in kern._BLOCKS
+
+
+def test_a_long_row_followed_by_empty_rows_leaves_no_block_without_entries(monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 4)
+    counts = [2, 10, 0, 0, 0, 3, 0]
+    indptr = np.r_[0, np.cumsum(counts)]
+    L = sp.csr_array((np.ones(indptr[-1]), np.arange(indptr[-1]) % 12, indptr), (7, 12))
+    blocks = kern._row_blocks(L)
+    assert len(blocks) > 1 and all(b.nnz > 0 for _, b in blocks)
+    assert blocks[0][0].start == 0 and blocks[-1][0].stop == 7
+    labels = kern.sample_labels(L, np.full(12, 1 / 12), np.random.default_rng(0))
+    assert labels.shape == (7,)
+    np.testing.assert_allclose(kern.matvec(L, np.ones(12)), counts)
+
+
+def test_sparse_label_draws_compute_in_float64_whatever_the_dtype_of_rho():
+    L = sp.csr_array(np.array([[1.0, 2.0, 0.0], [0.0, 1.0, 1.0]]))
+    for rho in (np.array([1, 1, 2]), np.array([0.25, 0.25, 0.5], dtype=np.float32)):
+        labels = kern.sample_labels(L, rho, np.random.default_rng(0))
+        assert labels.shape == (2,)
+
+
+def test_kernels_use_one_thread_where_no_thread_pool_is_visible(monkeypatch):
+    from binference import _utils
+
+    monkeypatch.setattr(_utils, "_threadpools", lambda: SimpleNamespace(lib_controllers=[]))
+    assert _utils.thread_limit() == 1
 
 
 def test_sparse_label_draws_are_the_same_on_any_number_of_threads_and_blocks(seed, monkeypatch):

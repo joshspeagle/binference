@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import scipy.sparse as sp
 
-from ._utils import chunk_slices, thread_limit
+from ._utils import chunk_slices, cpu_count, thread_limit
 
 # Gibbs labels were drawn as fast in blocks of 4096 as of 65536 objects (N = 2e4 to 2e5,
 # K = 20 to 80)
@@ -39,33 +39,40 @@ SPARSE_FILL = 0.1
 # threads (benchmarks/sparse_threads.py); two blocks beat one from 2^21 entries
 #: Stored entries per row block of a CSR likelihood matrix, whose products and label
 #: draws run block by block on as many threads as BLAS may use; a matrix with fewer than
-#: two blocks' entries runs whole on one thread.
+#: two blocks' entries is one block, run on the calling thread.
 BLOCK_NNZ = 2**20
 
 _BLOCKS: dict[int, tuple] = {}  # id(L) -> (its arrays, its row blocks), dropped with L
 
 
-def _row_blocks(L) -> list[tuple[slice, sp.csr_array, sp.csc_array]] | None:
-    """Row blocks of a CSR ``L`` balanced by stored entries, each ``(rows, L[rows],
-    L[rows].T)`` as views of ``L``'s arrays, made once per matrix; ``None`` for a dense
-    ``L``, another sparse format or fewer than two blocks."""
-    if not sp.issparse(L) or L.format != "csr" or L.nnz < 2 * BLOCK_NNZ:
+def _row_blocks(L) -> list[tuple[slice, sp.csr_array]] | None:
+    """Row blocks of a sparse ``L`` balanced by stored entries, each ``(rows, L[rows])``
+    with stored entries, as views of ``L``'s arrays, made once per CSR matrix; one block
+    below ``2 * BLOCK_NNZ`` entries, and ``None`` for a dense ``L``."""
+    if not sp.issparse(L):
         return None
+    if L.format != "csr" or L.nnz < 2 * BLOCK_NNZ:
+        return [(slice(0, L.shape[0]), sp.csr_array(L))]
     arrays = (L.data, L.indices, L.indptr)
     hit = _BLOCKS.get(id(L))
     if hit is not None and all(a is b for a, b in zip(hit[0], arrays, strict=True)):
         return hit[1]
     ip, (N, K) = L.indptr, L.shape
     cuts = np.searchsorted(ip, np.linspace(0, ip[-1], L.nnz // BLOCK_NNZ + 1)[1:-1])
-    bounds = np.unique(np.r_[0, cuts, N]).tolist()  # a long row takes several cuts
+    bounds = [0]
+    for c in np.unique(cuts).tolist():  # a long row takes several cuts
+        if 0 < c < N and ip[c] > ip[bounds[-1]]:  # no block without stored entries
+            bounds.append(c)
+    if len(bounds) > 1 and ip[N] == ip[bounds[-1]]:
+        bounds.pop()  # empty last rows join the block before them
+    bounds.append(N)
     blocks = []
     for a, b in itertools.pairwise(bounds):
         lo, hi = ip[a], ip[b]
-        # set on empty matrices: the constructor would copy views of a larger array
-        csr, csc = sp.csr_array((b - a, K)), sp.csc_array((K, b - a))
-        for M in (csr, csc):
-            M.data, M.indices, M.indptr = L.data[lo:hi], L.indices[lo:hi], ip[a : b + 1] - lo
-        blocks.append((slice(a, b), csr, csc))
+        # set on an empty matrix: the constructor would copy views of a larger array
+        csr = sp.csr_array((b - a, K))
+        csr.data, csr.indices, csr.indptr = L.data[lo:hi], L.indices[lo:hi], ip[a : b + 1] - lo
+        blocks.append((slice(a, b), csr))
     if hit is None:
         weakref.finalize(L, _BLOCKS.pop, id(L), None)
     _BLOCKS[id(L)] = (arrays, blocks)
@@ -73,41 +80,47 @@ def _row_blocks(L) -> list[tuple[slice, sp.csr_array, sp.csc_array]] | None:
 
 
 @functools.cache
-def _pool(n_threads: int, pid: int) -> ThreadPoolExecutor:
+def _pool(pid: int) -> ThreadPoolExecutor:
     # one per process: a forked child cannot use its parent's threads
-    return ThreadPoolExecutor(n_threads, thread_name_prefix="binference")
+    return ThreadPoolExecutor(cpu_count(), thread_name_prefix="binference")
 
 
-def _run(fn, blocks: list) -> list:
-    """``fn`` of each block, in order, on up to :func:`~binference._utils.thread_limit`
-    threads (SciPy's products and NumPy's array operations release the GIL)."""
+def _run(fn, blocks: list):
+    """``fn`` of each block, yielded in order, computed on up to
+    :func:`~binference._utils.thread_limit` threads, each taking a run of consecutive
+    blocks (SciPy's products and NumPy's array operations release the GIL)."""
     n = min(thread_limit(), len(blocks))
     if n < 2:
-        return [fn(b) for b in blocks]
-    return list(_pool(n, os.getpid()).map(fn, blocks))
+        return map(fn, blocks)
+    pool = _pool(os.getpid())
+    runs = [pool.submit(lambda g: [fn(b) for b in g], g) for g in _split(blocks, n)]
+    return (out for run in runs for out in run.result())
+
+
+def _split(items: list, n: int) -> list[list]:
+    """``items`` in ``n`` runs of consecutive items, as even as possible."""
+    cut = np.linspace(0, len(items), n + 1).round().astype(int)
+    return [items[a:b] for a, b in itertools.pairwise(cut)]
 
 
 def matvec(L, x: np.ndarray) -> np.ndarray:
     """``L @ x`` for dense or sparse ``L`` (a large CSR ``L`` in row blocks on threads)."""
     blocks = _row_blocks(L)
-    if blocks is None:
+    if blocks is None or len(blocks) == 1:
         return np.asarray(L @ x).ravel()
-    out = np.empty(L.shape[0])
-
-    def block(b):
-        out[b[0]] = b[1] @ x
-
-    _run(block, blocks)
-    return out
+    return np.concatenate(list(_run(lambda b: b[1] @ x, blocks)))
 
 
 def rmatvec(L, y: np.ndarray) -> np.ndarray:
     """``L.T @ y`` for dense or sparse ``L`` (a large CSR ``L`` in row blocks on threads)."""
     blocks = _row_blocks(L)
-    if blocks is None:
+    if blocks is None or len(blocks) == 1:
         return np.asarray(L.T @ y).ravel()
     # the blocks' sums added in block order: the same result on any number of threads
-    return sum(_run(lambda b: b[2] @ y[b[0]], blocks))
+    out = np.zeros(L.shape[1])
+    for part in _run(lambda b: b[1].T @ y[b[0]], blocks):
+        out += part
+    return out
 
 
 def possible(s: np.ndarray) -> bool:
@@ -213,9 +226,10 @@ def _sample_labels_csr(Lc, rho: np.ndarray, u: np.ndarray) -> np.ndarray:
     """A label per row of the CSR ``Lc`` from a uniform ``u_i`` in (0, 1] per row; a row
     without mass gets an arbitrary label."""
     indptr, indices = Lc.indptr, Lc.indices
+    if indices.size == 0:  # no stored entries: every row is without mass
+        return np.zeros(Lc.shape[0], dtype=indices.dtype)
     first, last = indptr[:-1], indptr[1:] - 1
-    p = rho[indices]
-    p *= Lc.data
+    p = np.multiply(Lc.data, rho[indices], dtype=float)
     # each row normalised: its part of the cumulative sum keeps its precision whatever
     # the other rows' totals
     tot = np.asarray(Lc @ rho).ravel()
@@ -234,17 +248,11 @@ def sample_labels(L, rho: np.ndarray, rng: np.random.Generator, chunk: int | Non
     """Draw one bin label per object from ``Cat(r_i(rho))`` (vectorised; dense rows
     ``chunk`` at a time, sparse rows in the row blocks of :func:`matvec`, whose cost and
     memory follow the nonzeros). Sparse rows take their uniforms in one draw, so the labels
-    do not depend on the blocks or the number of threads."""
-    if sp.issparse(L):
+    do not depend on the number of threads."""
+    blocks = _row_blocks(L)
+    if blocks is not None:
         u = 1.0 - rng.random(L.shape[0])
-        blocks = _row_blocks(L) or [(slice(None), sp.csr_array(L), None)]
-        out = np.empty(L.shape[0], dtype=blocks[0][1].indices.dtype)
-
-        def block(b):
-            out[b[0]] = _sample_labels_csr(b[1], rho, u[b[0]])
-
-        _run(block, blocks)
-        return out
+        return np.concatenate(list(_run(lambda b: _sample_labels_csr(b[1], rho, u[b[0]]), blocks)))
     N = L.shape[0]
     out = np.empty(N, dtype=np.int64)
     for sl in chunk_slices(N, chunk):

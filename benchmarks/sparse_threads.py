@@ -7,7 +7,8 @@ Run from the repository root::
 
 Times are the best of ``--repeat`` runs. The thread count is set as in a fit, by the
 BLAS limit (``threadpoolctl.threadpool_limits``); "all" is the limit in force when the
-script starts. The 0.3.0 label sampler is copied here; its products are SciPy's.
+script starts. The 0.3.0 label sampler is copied here; its products are SciPy's, which
+the current kernels run on a matrix below ``2 * BLOCK_NNZ`` entries.
 """
 
 from __future__ import annotations
@@ -100,10 +101,10 @@ def block_sweep(K: int, width: int, repeat: int, n_all: int) -> None:
             rng = np.random.default_rng(1)
             rho, x = rng.dirichlet(np.ones(K)), rng.random(K)
             cells = []
-            for size in [2**62, *sizes]:  # 2^62: one block
+            for size in [L.nnz, *sizes]:  # L.nnz: one block
                 kern.BLOCK_NNZ = size
                 kern._BLOCKS.clear()  # blocks are made once per matrix
-                if size != 2**62 and kern._row_blocks(L) is None:
+                if size != L.nnz and len(kern._row_blocks(L)) < 2:
                     cells.append(f"{'':>16s}")
                     continue
                 with threadpool_limits(n_all):
@@ -125,18 +126,21 @@ def gibbs_timing(n_objects: int, n_side: int, n_draws: int, repeat: int, n_all: 
     model = binference.PopulationModel(lk)
     print(
         f"Gibbs, {n_side} x {n_side} grid, {n_objects} objects of mock_2d, to_sparse(1e-8) "
-        f"({lk.nnz / lk.N:.0f} stored entries per row), one chain, {n_draws} draws:"
+        f"({lk.nnz / lk.N:.0f} stored entries per row), one chain, {n_draws} draws, "
+        f"best of {repeat}:"
     )
 
     def run():
         binference.engines.Gibbs(model, n_chains=1, n_warmup=0, rng=4).run(n_draws)
 
-    new = kern.sample_labels
-    try:
-        kern.sample_labels = labels_030
+    new, block = kern.sample_labels, kern.BLOCK_NNZ
+    try:  # 0.3.0: its label sampler, and SciPy's products on the whole matrix
+        kern.sample_labels, kern.BLOCK_NNZ = labels_030, 2 * lk.nnz
+        kern._BLOCKS.clear()
         t_old = best(run, repeat)
     finally:
-        kern.sample_labels = new
+        kern.sample_labels, kern.BLOCK_NNZ = new, block
+        kern._BLOCKS.clear()
     with threadpool_limits(1):
         t_one = best(run, repeat)
     with threadpool_limits(n_all):
