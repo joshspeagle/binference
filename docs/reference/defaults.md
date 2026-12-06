@@ -63,6 +63,7 @@ explain behaviour, not as settings to change.
 | `DEFAULT_CHUNK` | `4096` | `binference._kernels` | Objects per block of the chunked likelihood kernels. |
 | `MIN_EVIDENCE` | `1e-250` | `binference._kernels` | An object whose normalised evidence is below this is impossible. |
 | `SPARSE_FILL` | `0.1` | `binference._kernels` | Likelihoods are stored sparse below this share of non-zero entries. |
+| `BLOCK_NNZ` | `1048576` | `binference._kernels` | Stored entries per row block of a CSR likelihood matrix, whose products and label draws run block by block on as many threads as BLAS may use; a matrix with fewer than two blocks' entries is one block, run on the calling thread. |
 | `MAX_ELEMENTS` | `4194304` | `binference._quadrature` | Most function values a quadrature evaluates in one call. |
 | `EDGE_INSET` | `1e-09` | `binference._quadrature` | How far inside a cell, as a fraction of its width, the check rule reads its ends: a jump closer to an edge goes unseen, and one exactly on an edge reads as the inside value. |
 | `CONFIRM_SHARE` | `0.9` | `binference._quadrature` | Share of a cell's largest point value that a cell holding that point must read for it to count as confirmed; below it, those cells are refined until one does. A function continuous at the point gets there as the cells shrink. |

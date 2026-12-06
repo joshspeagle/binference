@@ -79,8 +79,32 @@ The engines spend these passes differently:
    shorten a NUTS run, for example with `n_samples=500, n_warmup=500`. Under
    `method="auto"`, leave the run length to auto ({doc}`engines`). Always check the
    diagnostics afterwards.
-6. **Threads.** NumPy's BLAS may use several threads for the matrix–vector products.
-   For many small fits, set `OMP_NUM_THREADS=1` and run the fits in parallel instead.
+6. **Threads.** Dense likelihoods use NumPy's BLAS threads for the matrix–vector
+   products. Sparse likelihoods with at least two million stored entries are split into
+   row blocks of about a million entries. Their products and Gibbs' label draws then run
+   on as many threads as BLAS may use (Gibbs with integer weights draws its counts on one
+   thread). That is every core by default, an equal share per
+   process for parallel chains, and one under `OMP_NUM_THREADS=1`. The labels for a seed
+   do not depend on the number of threads. For many small fits, set `OMP_NUM_THREADS=1`
+   and run the fits in parallel instead.
+
+   These timings come from `python benchmarks/sparse_threads.py`, run on 2026-12-06 on
+   an 8-core, 16-thread AMD Ryzen 7 9800X3D while other jobs kept the load average
+   between 5 and 15, so the 16-thread figures are not those of an idle machine. Each is
+   the best of seven runs. The matrix has $N=10^5$ rows, $K=10^4$ bins and 300 adjacent
+   stored entries per row.
+
+   | operation | 0.3.0 | 1 thread | 16 threads |
+   |---|---|---|---|
+   | label draws | 0.24 s | 0.18 s | 0.14 s |
+   | $L x$ | 13 ms | 14 ms | 6 ms |
+   | $L^\top y$ | 14 ms | 14 ms | 7 ms |
+
+   Thirty Gibbs draws of one chain (best of three) took 12.4 s with 0.3.0's kernels,
+   8.0 s with the row blocks on one thread and 7.7 s on 16 threads: most of the gain
+   comes from the per-block label sampler, not from the threads. The fit used
+   `mock_2d(20000)` on a $100\times100$ grid, stored sparse with `to_sparse(1e-8)`, about
+   1,800 entries per row.
 
 ## Memory
 

@@ -31,6 +31,13 @@ changes" section sets out.
   `weights=`) seeded Gibbs draws and count draws change, because the two storages draw
   latent counts with different calls on the generator. Pass `sparse=False` for dense
   storage and the previous draws.
+- Sparse likelihoods use several cores. Large CSR matrices are split into row blocks
+  balanced by stored entries, and the products `L @ x`, `L.T @ y` and Gibbs' label draws
+  run block by block on as many threads as BLAS may use: all cores by default, an equal
+  share per process for parallel NUTS chains, one under `OMP_NUM_THREADS=1`. Labels for a
+  given seed do not depend on the number of threads (#264).
+- Sparse label draws never land on an entry without mass, even for a uniform at the very
+  ends of its range.
 
 ## [0.3.0] - 2026-11-27
 

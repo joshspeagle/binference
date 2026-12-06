@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import sys
 import warnings
@@ -90,6 +91,33 @@ def as_generator(rng: RNGLike = None) -> np.random.Generator:
             "or a numpy.random.Generator (e.g. numpy.random.default_rng(seed))."
         )
     raise TypeError(f"Cannot interpret {type(rng).__name__} as a random number generator.")
+
+
+def cpu_count() -> int:
+    """The cores this process may use (CPU affinity, e.g. under a batch scheduler)."""
+    return os.process_cpu_count() or 1
+
+
+@functools.cache
+def _threadpools():
+    # threadpoolctl's controllers of the thread pools loaded when first asked
+    from threadpoolctl import ThreadpoolController
+
+    return ThreadpoolController()
+
+
+def thread_limit() -> int:
+    """The threads this process's numerical kernels may use: the BLAS pools' limit in
+    force (``OMP_NUM_THREADS``, ``threadpool_limits``, a parallel chain's share), at most
+    :func:`cpu_count`; one where no thread pool is visible to ``threadpoolctl``."""
+    libs = _threadpools().lib_controllers
+    # the BLAS pools' limit (another runtime, e.g. a single-threaded OpenMP, does not cap
+    # it); where no BLAS pool is visible (e.g. Accelerate), every reported limit counts
+    blas = [lib.num_threads for lib in libs if lib.user_api == "blas"]
+    limits = [max(blas)] if blas else [lib.num_threads for lib in libs]
+    if not limits:  # no limit to honour: run on one thread rather than oversubscribe
+        return 1
+    return max(1, min([cpu_count(), *limits]))
 
 
 def spawn(rng: np.random.Generator, n: int) -> list[np.random.Generator]:

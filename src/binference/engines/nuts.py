@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import copy
-import os
 import pickle
 import warnings
 from collections.abc import Iterator
@@ -11,7 +10,16 @@ from typing import Any
 
 import numpy as np
 
-from .._utils import RNGLike, check_nonnegative, check_positive_integers, progress, spawn, warn
+from .._utils import (
+    RNGLike,
+    check_nonnegative,
+    check_positive_integers,
+    cpu_count,
+    progress,
+    spawn,
+    thread_limit,
+    warn,
+)
 from ..model import PopulationModel
 from ..results import PopulationResult
 from ..warnings import ConvergenceWarning
@@ -189,23 +197,10 @@ def _advance_chain(chain: _Chain, n_iter: int, adapt: bool, max_depth: int, reco
     return xs, lps, st, n_div
 
 
-def _cpu_count() -> int:
-    # the cores this process may use (CPU affinity, e.g. under a batch scheduler)
-    return os.process_cpu_count() or 1
-
-
 def _worker_threads(n_workers: int) -> int:
     """BLAS threads per worker: the cores shared between workers, never above the
     limit already in force in this process (e.g. ``OMP_NUM_THREADS=1``)."""
-    from threadpoolctl import threadpool_info
-
-    share = max(1, _cpu_count() // n_workers)
-    info = threadpool_info()
-    # the BLAS pools' limit (another runtime, e.g. a single-threaded OpenMP, does not cap
-    # it); where no BLAS pool is visible (e.g. Accelerate), every reported limit counts
-    blas = [lib["num_threads"] for lib in info if lib.get("user_api") == "blas"]
-    limits = [max(blas)] if blas else [lib["num_threads"] for lib in info]
-    return min([share, *limits])
+    return min(max(1, cpu_count() // n_workers), thread_limit())
 
 
 _WORKER_MODEL: PopulationModel | None = None  # the base model, sent once per worker
@@ -364,7 +359,7 @@ class NUTS(MarkovEngine):
             raise ValueError(f"n_warmup must be a whole number; got {n_warmup!r}.")
         check_nonnegative(jitter, "jitter")
         if not isinstance(n_jobs, bool) and n_jobs == -1:
-            n_jobs = _cpu_count()
+            n_jobs = cpu_count()
         try:
             self.n_jobs = check_positive_integers(n_jobs, "n_jobs")[0]
         except ValueError as err:

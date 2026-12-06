@@ -4,6 +4,7 @@ checks, options and failure modes."""
 import pickle
 import time
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -643,6 +644,146 @@ def test_label_draws_do_not_depend_on_the_chunk_size(seed):
         np.testing.assert_array_equal(
             kern.sample_labels(M, rho, np.random.default_rng(seed + 3), chunk=7), whole
         )
+
+
+def _sparse_rows(rng, N, K, fill=0.3):
+    """CSR rows of random values, with the first, a middle and the last row empty."""
+    L = rng.uniform(0.1, 1.0, (N, K)) * (rng.random((N, K)) < fill)
+    L[[0, N // 2, N - 1]] = 0.0
+    return sp.csr_array(L)
+
+
+def test_sparse_products_in_row_blocks_match_scipy_to_round_off(rng, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 40)
+    L = _sparse_rows(rng, 500, 30)
+    assert len(kern._row_blocks(L)) > 10
+    x, y = rng.random(30), rng.random(500)
+    for M in (L, sp.csr_matrix(L)):
+        np.testing.assert_allclose(kern.matvec(M, x), L @ x, rtol=1e-13)
+        np.testing.assert_allclose(kern.rmatvec(M, y), L.T @ y, rtol=1e-13)
+
+
+def test_row_blocks_follow_the_matrix_arrays_and_are_dropped_with_it(rng, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 40)
+    L = _sparse_rows(rng, 500, 30)
+    x = rng.random(30)
+    kern.matvec(L, x)
+    key = id(L)
+    assert key in kern._BLOCKS
+    L.data = 2.0 * L.data  # new values: new blocks
+    np.testing.assert_allclose(kern.matvec(L, x), L @ x, rtol=1e-13)
+    del L  # the blocks must not keep the matrix's arrays alive
+    assert key not in kern._BLOCKS
+
+
+def test_row_blocks_and_their_transposes_are_views_of_the_matrix_not_copies(rng, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 40)
+    L = _sparse_rows(rng, 500, 30)
+    for _, csr, csc in kern._row_blocks(L):
+        for M in (csr, csc):
+            assert np.shares_memory(M.data, L.data) and np.shares_memory(M.indices, L.indices)
+
+
+def test_a_long_row_followed_by_empty_rows_leaves_no_block_without_entries(monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 4)
+    counts = [2, 10, 0, 0, 0, 3, 0]
+    indptr = np.r_[0, np.cumsum(counts)]
+    L = sp.csr_array((np.ones(indptr[-1]), np.arange(indptr[-1]) % 12, indptr), (7, 12))
+    blocks = kern._row_blocks(L)
+    assert len(blocks) > 1 and all(b.nnz > 0 for _, b, _ in blocks)
+    assert blocks[0][0].start == 0 and blocks[-1][0].stop == 7
+    labels = kern.sample_labels(L, np.full(12, 1 / 12), np.random.default_rng(0))
+    assert labels.shape == (7,)
+    np.testing.assert_allclose(kern.matvec(L, np.ones(12)), counts)
+
+
+def test_sparse_label_draws_compute_in_float64_whatever_the_dtype_of_rho():
+    L = sp.csr_array(np.array([[1.0, 2.0, 0.0], [0.0, 1.0, 1.0]]))
+    for rho in (np.array([1, 1, 2]), np.array([0.25, 0.25, 0.5], dtype=np.float32)):
+        labels = kern.sample_labels(L, rho, np.random.default_rng(0))
+        assert labels.shape == (2,)
+
+
+def test_kernels_use_one_thread_where_no_thread_pool_is_visible(monkeypatch):
+    from binference import _utils
+
+    monkeypatch.setattr(_utils, "_threadpools", lambda: SimpleNamespace(lib_controllers=[]))
+    assert _utils.thread_limit() == 1
+
+
+def test_sparse_label_draws_are_the_same_on_any_number_of_threads_and_blocks(seed, monkeypatch):
+    from threadpoolctl import threadpool_limits
+
+    rng = np.random.default_rng(seed)
+    L = _sparse_rows(rng, 2000, 30)
+    rho = rng.dirichlet(np.ones(30))
+    rows = np.diff(L.indptr) > 0  # an empty row's label is arbitrary
+    whole = kern.sample_labels(L, rho, np.random.default_rng(seed + 1))
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 64)
+    assert len(kern._row_blocks(L)) > 50
+    for n_threads in (1, 4):
+        with threadpool_limits(n_threads):
+            labels = kern.sample_labels(L, rho, np.random.default_rng(seed + 1))
+        np.testing.assert_array_equal(labels[rows], whole[rows])
+
+
+def test_sparse_labels_land_only_on_stored_entries_with_mass(seed, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 64)
+    rng = np.random.default_rng(seed)
+    L = _sparse_rows(rng, 2000, 30)
+    rho = rng.dirichlet(np.ones(30)) * (rng.random(30) < 0.6)
+    rows = np.flatnonzero(L @ rho > 0)
+    dense = L.toarray()
+    for _ in range(20):
+        labels = kern.sample_labels(L, rho, rng)[rows]
+        assert np.all(dense[rows, labels] > 0) and np.all(rho[labels] > 0)
+    # the extreme uniforms on a row whose first and last stored entries have no mass, and
+    # whose cumulative sum ends one rounding step below its start plus one
+    L = sp.csr_array(np.array([[0.0, 1.0, 0.0, 0.0, 0.0], [1.0, 0.64, 0.27, 0.04, 1.0]]))
+    rho = np.array([0.0, 1.0, 1.0, 1.0, 0.0])
+    for u, label in ((5e-324, 1), (1.0, 3)):
+        np.testing.assert_array_equal(
+            kern._sample_labels_csr(L, rho, np.array([u, u])), [1, label]
+        )
+
+
+def test_a_row_of_tiny_total_draws_its_labels_as_precisely_as_the_others():
+    # rows of total one alternate with rows of total 1e-12: a cumulative sum over the
+    # block, not normalised per row, rounds the small rows' entries away
+    n = 50_000
+    A, B = [0.0, 0.0, 1.0], [0.3, 0.7, 0.0]
+    L = sp.csr_array(np.tile([A, B], (n, 1)))
+    rho = np.array([1e-12, 1e-12, 1.0])
+    labels = kern.sample_labels(L, rho, np.random.default_rng(7))
+    assert np.all(labels[::2] == 2)
+    share = np.mean(labels[1::2] == 0)
+    assert abs(share - 0.3) < 5 * np.sqrt(0.3 * 0.7 / n)
+
+
+def test_sparse_label_draws_follow_the_responsibilities_in_a_chi_squared_test(seed, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 2**15)
+    rng = np.random.default_rng(seed)
+    N, K, R = 100, 8, 4000
+    L = rng.uniform(0.2, 1.0, (N, K)) * (rng.random((N, K)) < 0.6)
+    L[:, 0] += 0.5  # every object possible
+    rho = rng.dirichlet(np.full(K, 20.0))
+    big = sp.csr_array(np.tile(L, (R, 1)))  # R draws of every row in one call
+    assert len(kern._row_blocks(big)) > 20
+    labels = kern.sample_labels(big, rho, rng).reshape(R, N)
+    counts = np.zeros((N, K))
+    np.add.at(counts, (np.broadcast_to(np.arange(N), (R, N)), labels), 1)
+    r = kern.responsibilities(L, rho)
+    has = r > 0
+    assert np.all(counts[~has] == 0)
+    # Pearson's statistic per row, with its exact multinomial mean and variance
+    k = has.sum(axis=1)
+    x2 = np.sum((counts - R * r) ** 2 / np.where(has, R * r, 1.0))
+    mean = np.sum(k - 1)
+    var = np.sum(
+        2 * (k - 1)
+        + (np.sum(np.where(has, 1 / np.where(has, r, 1.0), 0.0), axis=1) - k**2 - 2 * k + 2) / R
+    )
+    assert abs(x2 - mean) < 5 * np.sqrt(var)
 
 
 def test_gibbs_says_why_a_model_is_unsupported_and_refuses_it_with_that_reason(seed):
