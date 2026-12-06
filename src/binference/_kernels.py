@@ -45,14 +45,15 @@ BLOCK_NNZ = 2**20
 _BLOCKS: dict[int, tuple] = {}  # id(L) -> (its arrays, its row blocks), dropped with L
 
 
-def _row_blocks(L) -> list[tuple[slice, sp.csr_array]] | None:
-    """Row blocks of a sparse ``L`` balanced by stored entries, each ``(rows, L[rows])``
-    with stored entries, as views of ``L``'s arrays, made once per CSR matrix; one block
-    below ``2 * BLOCK_NNZ`` entries, and ``None`` for a dense ``L``."""
+def _row_blocks(L) -> list[tuple[slice, sp.csr_array, sp.csc_array | None]] | None:
+    """Row blocks of a sparse ``L`` balanced by stored entries, each ``(rows, L[rows],
+    L[rows].T)`` with stored entries, as views of ``L``'s arrays made once per CSR matrix
+    (``.T`` would copy a block on every call); one block, without the transpose, below
+    ``2 * BLOCK_NNZ`` entries, and ``None`` for a dense ``L``."""
     if not sp.issparse(L):
         return None
     if L.format != "csr" or L.nnz < 2 * BLOCK_NNZ:
-        return [(slice(0, L.shape[0]), sp.csr_array(L))]
+        return [(slice(0, L.shape[0]), sp.csr_array(L), None)]
     arrays = (L.data, L.indices, L.indptr)
     hit = _BLOCKS.get(id(L))
     if hit is not None and all(a is b for a, b in zip(hit[0], arrays, strict=True)):
@@ -69,10 +70,11 @@ def _row_blocks(L) -> list[tuple[slice, sp.csr_array]] | None:
     blocks = []
     for a, b in itertools.pairwise(bounds):
         lo, hi = ip[a], ip[b]
-        # set on an empty matrix: the constructor would copy views of a larger array
-        csr = sp.csr_array((b - a, K))
-        csr.data, csr.indices, csr.indptr = L.data[lo:hi], L.indices[lo:hi], ip[a : b + 1] - lo
-        blocks.append((slice(a, b), csr))
+        # set on empty matrices: the constructor would copy views of a larger array
+        csr, csc = sp.csr_array((b - a, K)), sp.csc_array((K, b - a))
+        for M in (csr, csc):
+            M.data, M.indices, M.indptr = L.data[lo:hi], L.indices[lo:hi], ip[a : b + 1] - lo
+        blocks.append((slice(a, b), csr, csc))
     if hit is None:
         weakref.finalize(L, _BLOCKS.pop, id(L), None)
     _BLOCKS[id(L)] = (arrays, blocks)
@@ -118,7 +120,7 @@ def rmatvec(L, y: np.ndarray) -> np.ndarray:
         return np.asarray(L.T @ y).ravel()
     # the blocks' sums added in block order: the same result on any number of threads
     out = np.zeros(L.shape[1])
-    for part in _run(lambda b: b[1].T @ y[b[0]], blocks):
+    for part in _run(lambda b: b[2] @ y[b[0]], blocks):
         out += part
     return out
 

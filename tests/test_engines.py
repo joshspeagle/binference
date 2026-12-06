@@ -676,13 +676,21 @@ def test_row_blocks_follow_the_matrix_arrays_and_are_dropped_with_it(rng, monkey
     assert key not in kern._BLOCKS
 
 
+def test_row_blocks_and_their_transposes_are_views_of_the_matrix_not_copies(rng, monkeypatch):
+    monkeypatch.setattr(kern, "BLOCK_NNZ", 40)
+    L = _sparse_rows(rng, 500, 30)
+    for _, csr, csc in kern._row_blocks(L):
+        for M in (csr, csc):
+            assert np.shares_memory(M.data, L.data) and np.shares_memory(M.indices, L.indices)
+
+
 def test_a_long_row_followed_by_empty_rows_leaves_no_block_without_entries(monkeypatch):
     monkeypatch.setattr(kern, "BLOCK_NNZ", 4)
     counts = [2, 10, 0, 0, 0, 3, 0]
     indptr = np.r_[0, np.cumsum(counts)]
     L = sp.csr_array((np.ones(indptr[-1]), np.arange(indptr[-1]) % 12, indptr), (7, 12))
     blocks = kern._row_blocks(L)
-    assert len(blocks) > 1 and all(b.nnz > 0 for _, b in blocks)
+    assert len(blocks) > 1 and all(b.nnz > 0 for _, b, _ in blocks)
     assert blocks[0][0].start == 0 and blocks[-1][0].stop == 7
     labels = kern.sample_labels(L, np.full(12, 1 / 12), np.random.default_rng(0))
     assert labels.shape == (7,)
