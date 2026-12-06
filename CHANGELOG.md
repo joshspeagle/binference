@@ -5,6 +5,18 @@ All notable changes to binference are recorded here. The format follows
 [Semantic Versioning](https://semver.org/) as the contributing guide's "Breaking
 changes" section sets out.
 
+## [Unreleased]
+
+### Changed
+
+- Sparse likelihoods use several cores. Large CSR matrices are split into row blocks
+  balanced by stored entries, and the products `L @ x`, `L.T @ y` and Gibbs' label draws
+  run block by block on as many threads as BLAS may use: all cores by default, an equal
+  share per process for parallel NUTS chains, one under `OMP_NUM_THREADS=1`. Labels for a
+  given seed do not depend on the number of threads (#264).
+- Sparse label draws never land on an entry without mass, even for a uniform at the very
+  ends of its range.
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
