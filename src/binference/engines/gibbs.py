@@ -65,8 +65,8 @@ class Gibbs(MarkovEngine):
         expected counts there, as by default around a few EM steps.
     chunk : int or None
         Objects processed per block when drawing labels from dense likelihoods, which
-        bounds memory; ``None`` processes all at once. Sparse likelihoods are processed at once,
-        in memory proportional to their nonzeros.
+        bounds memory; ``None`` processes all at once. Sparse likelihoods are processed in row
+        blocks of ``_kernels.BLOCK_NNZ`` stored entries, on as many threads as BLAS may use.
     rng : int, numpy.random.Generator, or None
         Random number generator.
     progress : bool

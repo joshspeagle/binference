@@ -92,6 +92,31 @@ def as_generator(rng: RNGLike = None) -> np.random.Generator:
     raise TypeError(f"Cannot interpret {type(rng).__name__} as a random number generator.")
 
 
+_THREADPOOLS = None  # threadpoolctl's controllers of the loaded thread pools, found once
+
+
+def cpu_count() -> int:
+    """The cores this process may use (CPU affinity, e.g. under a batch scheduler)."""
+    return os.process_cpu_count() or 1
+
+
+def thread_limit() -> int:
+    """The threads this process's numerical kernels may use: the BLAS pools' limit in
+    force (``OMP_NUM_THREADS``, ``threadpool_limits``, a parallel chain's share), at most
+    :func:`cpu_count`."""
+    global _THREADPOOLS
+    if _THREADPOOLS is None:
+        from threadpoolctl import ThreadpoolController
+
+        _THREADPOOLS = ThreadpoolController()
+    libs = _THREADPOOLS.lib_controllers
+    # the BLAS pools' limit (another runtime, e.g. a single-threaded OpenMP, does not cap
+    # it); where no BLAS pool is visible (e.g. Accelerate), every reported limit counts
+    blas = [lib.num_threads for lib in libs if lib.user_api == "blas"]
+    limits = [max(blas)] if blas else [lib.num_threads for lib in libs]
+    return max(1, min([cpu_count(), *limits]))
+
+
 def spawn(rng: np.random.Generator, n: int) -> list[np.random.Generator]:
     """Independent child generators (one per chain)."""
     return list(rng.spawn(n))
