@@ -26,8 +26,11 @@ changes" section sets out.
   `from_table` kept the input's storage, and `from_samples(smooth="kde")` stored them
   dense. Now narrow likelihoods whose far bins underflow to zero, mostly-zero dense tables
   and banded responses can be stored sparse. A sparse table passed to `from_table` stays
-  sparse. The values are the same; seeded fits can differ by rounding, because sparse and
-  dense kernels sum in different orders. Pass `sparse=False` for dense storage.
+  sparse. The values are the same. Seeded fits can differ by rounding, because sparse and
+  dense kernels sum in different orders; with integer weights (`from_binned`, `compress()`,
+  `weights=`) seeded Gibbs draws and count draws change, because the two storages draw
+  latent counts with different calls on the generator. Pass `sparse=False` for dense
+  storage and the previous draws.
 
 ## [0.3.0] - 2026-11-27
 

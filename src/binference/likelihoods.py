@@ -457,14 +457,13 @@ class Likelihoods:
             raise ValueError(f"values have K={rows.k} columns but bins have K={basis.K}.")
         weights = _check_weights(weights, rows.n, fractional_weights)
         if representation == "mass":
-            inv_vol, masses = 1.0 / np.asarray(basis.bins.volumes, dtype=float), rows.block
+            inv_vol = 1.0 / np.asarray(basis.bins.volumes, dtype=float)
 
-            def block(sl: slice) -> tuple[Any, np.ndarray]:
-                norm, log_scale = masses(sl)
+            def per_volume(norm: Any, log_scale: np.ndarray) -> tuple[Any, np.ndarray]:
                 norm, extra = _normalise_linear(_scale_columns(norm, inv_vol))
                 return norm, log_scale + extra
 
-            rows = rows._replace(block=block)
+            rows = _map_rows(rows, per_volume)
         norm, log_scale = _store(rows, sparse, rtol)
         if not basis.is_identity:
             norm, log_scale = _project_values(norm, log_scale, basis.matrix)
@@ -958,15 +957,13 @@ class Likelihoods:
             return lk
         vol = np.asarray(bins.volumes, dtype=float)
         Pi = _interim_masses(interim, bins, interim_representation)
-        posteriors = rows.block
 
-        def block(sl: slice) -> tuple[Any, np.ndarray]:
-            P, _ = posteriors(sl)
+        def likelihoods(P: Any, _: np.ndarray) -> tuple[Any, np.ndarray]:
             if representation == "density":
                 P = _scale_columns(P, vol)
             return _normalise_linear(_divide_interim(P, Pi, "Posteriors"))
 
-        lk = cls._build(rows._replace(block=block), bins, **options)
+        lk = cls._build(_map_rows(rows, likelihoods), bins, **options)
         lk.meta.update(source="posteriors", representation=representation, interim_prior_masses=Pi)
         return lk
 
@@ -1853,11 +1850,18 @@ def _normalise_log(log_values: Any):
 
 class _Rows(NamedTuple):
     """An ``(n, k)`` table built in blocks: ``block(rows)``, for a slice of rows, returns
-    their values normalised to a largest value of one in each row and their log scales."""
+    their values normalised to a largest value of one in each row and their log scales,
+    as a fresh array that :func:`_store` may truncate in place."""
 
     n: int
     k: int
     block: Callable[[slice], tuple[Any, np.ndarray]]
+
+
+def _map_rows(rows: _Rows, f: Callable[[Any, np.ndarray], tuple[Any, np.ndarray]]) -> _Rows:
+    """``rows`` with ``f(values, log_scale)`` applied to each block."""
+    inner = rows.block
+    return rows._replace(block=lambda sl: f(*inner(sl)))
 
 
 def _table_rows(values: Any, log: bool = False) -> _Rows:
@@ -1882,36 +1886,50 @@ def _store(rows: _Rows, sparse: bool | None, rtol: float) -> tuple[Any, np.ndarr
     largest, which is one), and store them: as a CSR array if ``sparse``, dense if not,
     and with ``sparse=None`` as CSR when fewer than ``kern.SPARSE_FILL`` of the entries
     are left. Returns the values and the rows' log scales."""
-    # DECISIONS #77. Memory: the stored entries and a block; the dense table only when a
-    # block is dense, until the total fill decides the storage
-    _check_storage(sparse, rtol)
+    # DECISIONS #152. Memory: with sparse=False the dense table and a block; otherwise the
+    # blocks as stored (CSR, or dense where a block is filled) until the total fill
+    # decides, so a sparse result never allocates the dense table
+    _check_storage(sparse, rtol)  # to_sparse and Likelihoods() reach here unchecked
     dense, parts, scales, nnz = None, [], [], 0
     for sl in chunk_slices(rows.n, max(1, BLOCK_ENTRIES // max(rows.k, 1))):
         norm, log_scale = rows.block(sl)
-        if rtol > 0:  # the block is a fresh copy: truncate in place
+        scales.append(log_scale)
+        if rtol > 0:
             entries = norm.data if sp.issparse(norm) else norm
             entries[entries < rtol] = 0.0
-        if sp.issparse(norm):
-            norm.eliminate_zeros()
+            if sp.issparse(norm):
+                norm.eliminate_zeros()
+        if sparse is False:
+            if sl.stop - sl.start == rows.n and not sp.issparse(norm):
+                dense = norm  # one dense block: the table itself
+            else:
+                if dense is None:
+                    dense = np.empty((rows.n, rows.k))
+                dense[sl] = norm.toarray() if sp.issparse(norm) else norm
+            continue
         count = norm.nnz if sp.issparse(norm) else np.count_nonzero(norm)
         nnz += count
-        scales.append(log_scale)
-        if sparse if sparse is not None else count < kern.SPARSE_FILL * norm.shape[0] * rows.k:
-            parts.append((sl, sp.csr_array(norm)))
-        else:  # into the dense table (part None)
-            if dense is None:
-                dense = np.empty((rows.n, rows.k))
-            dense[sl] = norm.toarray() if sp.issparse(norm) else norm
-            parts.append((sl, None))
-    if sparse is None:
-        sparse = nnz < kern.SPARSE_FILL * rows.n * rows.k
+        block_sparse = sparse or count < kern.SPARSE_FILL * norm.shape[0] * rows.k
+        if block_sparse:
+            parts.append(sp.csr_array(norm))
+        else:
+            parts.append(norm.toarray() if sp.issparse(norm) else norm)
     log_scale = np.concatenate(scales)
-    if not sparse:
-        for sl, part in parts:
-            if part is not None:
-                dense[sl] = part.toarray()
+    if sparse is False:
         return dense, log_scale
-    parts = [sp.csr_array(dense[sl]) if part is None else part for sl, part in parts]
+    if sparse is None and nnz >= kern.SPARSE_FILL * rows.n * rows.k:  # dense after all
+        if len(parts) == 1:
+            part = parts[0]
+            return (part.toarray() if sp.issparse(part) else part), log_scale
+        dense, start = np.empty((rows.n, rows.k)), 0
+        for i, part in enumerate(parts):
+            stop = start + part.shape[0]
+            dense[start:stop] = part.toarray() if sp.issparse(part) else part
+            parts[i], start = None, stop  # freed as the table fills
+        return dense, log_scale
+    for i, part in enumerate(parts):  # one block at a time, to bound memory
+        if not sp.issparse(part):
+            parts[i] = sp.csr_array(part)
     return (parts[0] if len(parts) == 1 else sp.csr_array(sp.vstack(parts))), log_scale
 
 

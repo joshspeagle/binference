@@ -89,8 +89,9 @@ Sparse storage keeps 12 bytes per non-zero entry: 8 for the value and 4 for its 
 Beyond $2^{31}$ entries it keeps 16, and it adds 4 or 8 bytes per row. The constructors
 build the matrix in blocks of rows of at most `BLOCK_ENTRIES` entries
 ({doc}`defaults <../reference/defaults>`), and store each block before the next. A
-sparse build therefore holds about twice the stored entries and a few blocks, never the
-$8NK$ bytes of the dense matrix. The exception is `from_density` with a function, which
+sparse build therefore holds about twice the stored entries, never the $8NK$ bytes of
+the dense matrix. With `sparse=None`, blocks above the fill limit are held dense until
+the total decides, so a sparse result can briefly hold those blocks at 8 bytes per entry. The exception is `from_density` with a function, which
 returns every row at once. The per-object methods
 (`assignment_probabilities`, `predict_proba`, `log_predictive`) work through the objects
 `chunk` at a time, so beyond their output they hold only one chunk's rows. A response

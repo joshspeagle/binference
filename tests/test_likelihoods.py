@@ -550,6 +550,31 @@ def test_a_sparse_build_holds_the_stored_entries_and_a_block_not_the_dense_table
     assert peak < 8e6 < dense / 10
 
 
+@pytest.mark.parametrize("n_wide", [20, 2500])  # the total stays sparse, or turns dense
+def test_blocks_of_mixed_fill_give_the_dense_values_whichever_storage_the_total_picks(
+    n_wide, monkeypatch
+):
+    import tracemalloc
+
+    monkeypatch.setattr(binference.likelihoods, "BLOCK_ENTRIES", 2**15)
+    edges = np.linspace(0, 1, 61)
+    bins = Bins.grid(edges, edges)
+    mean = np.random.default_rng(3).uniform(0, 1, (3000, 2))
+    sigma = np.where(np.arange(3000) < n_wide, 0.5, 1 / 60)  # wide rows fill their blocks
+    whole = Likelihoods.from_gaussian(mean, bins, sigma, rtol=1e-4, sparse=False)
+    tracemalloc.start()
+    try:
+        lk = Likelihoods.from_gaussian(mean, bins, sigma, rtol=1e-4)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert lk.is_sparse == (n_wide == 20)
+    np.testing.assert_array_equal(lk.toarray(), whole.toarray())
+    np.testing.assert_array_equal(lk.log_scale, whole.log_scale)
+    if lk.is_sparse:  # the filled block is held, never the dense table
+        assert peak < 8 * 3000 * bins.K / 4
+
+
 @pytest.mark.parametrize("rtol", [-0.1, np.nan, 1.5])
 def test_rtol_outside_zero_to_one_raises_naming_rtol(rtol):
     bins = Bins.linear(0, 1, 4)
