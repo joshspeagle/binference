@@ -17,6 +17,9 @@ changes" section sets out.
   sparse build never holds the dense $N \times K$ table, except `from_density` with a
   function. Per-object records such as `meta["outside_fraction"]` are computed before
   truncation.
+- `simulate.mock_1d` and `simulate.mock_2d` take `sparse=` and `rtol=` and pass them to
+  `Likelihoods.from_gaussian`, so large mocks on fine grids can store their likelihoods
+  sparse (#269).
 
 ### Changed
 
@@ -41,6 +44,9 @@ changes" section sets out.
 
 ### Fixed
 
+- `ExactPosterior.quantile` pools the weights of equal quadrature nodes. With counts of
+  600, 300 and 100 and `n_grid=600`, quantiles of the first fraction were off by up to
+  0.14 posterior SD. Between 2.5% and 97.5% they are now within 0.03 (#275).
 - The `LogisticGP` docstring gives the measured accuracy of the default `boundary_factor`.
   It had claimed 4% at length scales up to the range, where the error is 13% (#276).
 - The validation page explains why intervals can cover small true fractions less often than

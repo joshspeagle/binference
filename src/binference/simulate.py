@@ -19,7 +19,7 @@ from scipy import special, stats
 from ._utils import RNGLike, as_generator, check_nonnegative, check_positive_integers
 from .bins import Bins
 from .density import Density
-from .likelihoods import Likelihoods, _interim_at_points, _log_interim
+from .likelihoods import Likelihoods, _check_storage, _interim_at_points, _log_interim
 from .priors import PopulationPrior
 from .response import Response
 from .selection import Selection, _bin_average
@@ -197,6 +197,8 @@ def mock_1d(
     selection: Any = None,
     measured_range: tuple[float | None, float | None] | None = None,
     outlier_fraction: float = 0.0,
+    sparse: bool | None = None,
+    rtol: float = 0.0,
     rng: RNGLike = None,
 ) -> Mock:
     """A 1-D mock catalogue with heteroscedastic Gaussian measurement errors.
@@ -218,7 +220,7 @@ def mock_1d(
         this interim prior (``"gaussian"`` gives a broad Gaussian), as
         ``mock.posteriors`` with masses ``mock.interim``. Masses and ``"flat"``
         are flat in ``u`` within each bin, as :meth:`Likelihoods.from_samples`
-        reads them.
+        reads them. ``mock.posteriors`` is always dense and untruncated.
     samples_per_object : int
         If positive, also return that many posterior samples per object
         as ``mock.samples``, under the interim prior; without one, under
@@ -232,6 +234,10 @@ def mock_1d(
     outlier_fraction : float
         Fraction of measurements replaced by uniform draws over the range
         (the likelihoods ignore this: a misspecification test).
+    sparse : bool, optional
+        Storage of ``mock.likelihoods``, as in :meth:`Likelihoods.from_gaussian`.
+    rtol : float, optional
+        Truncation of ``mock.likelihoods``, as in :meth:`Likelihoods.from_gaussian`.
     rng : int, Generator or None
 
     Notes
@@ -255,7 +261,16 @@ def mock_1d(
     if bins.ndim != 1:
         raise ValueError("mock_1d needs one-dimensional bins.")
     mock = _gaussian_mock(
-        bins, density, n_objects, noise, selection, measured_range, outlier_fraction, gen
+        bins,
+        density,
+        n_objects,
+        noise,
+        selection,
+        measured_range,
+        outlier_fraction,
+        gen,
+        sparse=sparse,
+        rtol=rtol,
     )
     lk, obs, sigma = mock.likelihoods, mock.measurements["mean"], mock.measurements["sigma"]
     if interim is not None:
@@ -264,6 +279,8 @@ def mock_1d(
             interim = stats.norm(0.4 * lo + 0.6 * hi, 0.3 * (hi - lo))
         interim = _as_density(interim, bins)
         Pi = interim.masses(bins, tol=1e-6)
+        if rtol > 0:  # truncated rows could miss every bin where the interim prior has mass
+            lk = Likelihoods.from_gaussian(obs, bins, sigma, warn_outside=False)
         P = lk.toarray() * Pi[None, :]  # row scales are irrelevant after normalising
         mock.posteriors = P / P.sum(axis=1, keepdims=True)
         mock.interim = Pi
@@ -288,12 +305,15 @@ def _gaussian_mock(
     *,
     measured_keep=None,
     selection=None,
+    sparse=None,
+    rtol=0.0,
 ):
     # draw objects until n_objects pass the selection, measure them, and build the mock
     # with the Selection that describes how they were selected (DECISIONS #48);
     # measured_keep thins on the bin of the measured value (the end bins extended
     # outward) and `selection` replaces the Selection attached to the likelihoods
     n_objects = check_positive_integers(n_objects, "n_objects")[0]
+    _check_storage(sparse, rtol)
     sel = None if on_truth is None else Selection(on_truth, "on_truth")
     if measured_range is not None:
         if len(measured_range) != 2:
@@ -343,6 +363,8 @@ def _gaussian_mock(
         bins,
         sigma,
         selection=sel if selection is None else selection,
+        sparse=sparse,
+        rtol=rtol,
         warn_outside=False,  # observations near the edges spill past them by construction
     )
     counts = np.bincount(labels, minlength=bins.K).astype(float)
@@ -376,6 +398,8 @@ def mock_2d(
     density: Any = "banana",
     noise: Any = (0.02, 0.06),
     selection: Any = None,
+    sparse: bool | None = None,
+    rtol: float = 0.0,
     rng: RNGLike = None,
 ) -> Mock:
     """A 2-D mock catalogue (e.g. a colour-magnitude-like ridge) with Gaussian errors.
@@ -394,6 +418,10 @@ def mock_2d(
         and axis.
     selection : array_like (K,), optional
         Per-bin detection probability depending on the *true* bin.
+    sparse : bool, optional
+        Storage of ``mock.likelihoods``, as in :meth:`Likelihoods.from_gaussian`.
+    rtol : float, optional
+        Truncation of ``mock.likelihoods``, as in :meth:`Likelihoods.from_gaussian`.
     rng : int, Generator or None
         Random number generator.
     """
@@ -402,7 +430,9 @@ def mock_2d(
         bins = Bins.grid(np.linspace(0, 1, 21), np.linspace(0, 1, 21))
     if bins.ndim != 2:
         raise ValueError("mock_2d needs a two-dimensional grid.")
-    return _gaussian_mock(bins, density, n_objects, noise, selection, None, 0.0, gen)
+    return _gaussian_mock(
+        bins, density, n_objects, noise, selection, None, 0.0, gen, sparse=sparse, rtol=rtol
+    )
 
 
 def mock_categorical(
