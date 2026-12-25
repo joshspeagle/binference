@@ -39,6 +39,11 @@ changes" section sets out.
 - Sparse label draws never land on an entry without mass, even for a uniform at the very
   ends of its range.
 
+### Fixed
+
+- The `LogisticGP` docstring gives the measured accuracy of the default `boundary_factor`.
+  It had claimed 4% at length scales up to the range, where the error is 13% (#276).
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
