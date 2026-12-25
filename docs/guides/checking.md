@@ -274,4 +274,6 @@ print(exact.std.round(4), res.std.round(4))
 ## Mock catalogues
 
 {mod}`binference.simulate` makes catalogues with known truth for every input type, and
-`prior_predictive` makes the simulators that SBC and coverage need.
+`prior_predictive` makes the simulators that SBC and coverage need. For many objects on a
+fine grid, pass `sparse=True` and a positive `rtol=` to `mock_1d` or `mock_2d`. The
+likelihoods are then built and stored sparse ({doc}`performance`).

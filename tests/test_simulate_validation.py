@@ -142,6 +142,32 @@ def test_mock_selection_thins_each_bin_and_adds_the_outlier_fraction():
     assert abs(n_far - p_far.sum()) < 4 * np.sqrt(np.sum(p_far * (1 - p_far)))
 
 
+@pytest.mark.parametrize(
+    ("mock", "bins"),
+    [
+        (mock_1d, Bins.linear(0, 3, 300)),
+        (mock_2d, Bins.grid(np.linspace(0, 1, 41), np.linspace(0, 1, 41))),
+    ],
+)
+def test_gaussian_mocks_store_their_likelihoods_as_from_gaussian_does(mock, bins):
+    noise = (0.01, 0.02)  # a few per cent of the bins hold more than 1e-4 of the peak
+    m = mock(200, bins, noise=noise, rtol=1e-4, rng=5)
+    obs, sigma = m.measurements["mean"], m.measurements["sigma"]
+    built = Likelihoods.from_gaussian(obs, bins, sigma, rtol=1e-4, warn_outside=False)
+    assert m.likelihoods.is_sparse
+    np.testing.assert_array_equal(m.likelihoods.toarray(), built.toarray())
+    dense = mock(200, bins, noise=noise, sparse=False, rtol=1e-4, rng=5)
+    assert not dense.likelihoods.is_sparse
+
+
+def test_truncated_mock_likelihoods_leave_the_posteriors_alone():
+    # an object beyond the interim prior's range keeps only bins where the prior is zero
+    kwargs = {"interim": stats.uniform(0, 1.5), "rng": 3}
+    truncated, full = mock_1d(200, rtol=1e-4, **kwargs), mock_1d(200, **kwargs)
+    np.testing.assert_array_equal(truncated.posteriors, full.posteriors)
+    assert np.sum(truncated.likelihoods.toarray() == 0) > np.sum(full.likelihoods.toarray() == 0)
+
+
 def test_mock_2d_categorical_unfolding():
     m2 = mock_2d(300, rng=5)
     assert m2.likelihoods.K == 400 and m2.truth.values.shape == (300, 2)

@@ -17,6 +17,9 @@ changes" section sets out.
   sparse build never holds the dense $N \times K$ table, except `from_density` with a
   function. Per-object records such as `meta["outside_fraction"]` are computed before
   truncation.
+- `simulate.mock_1d` and `simulate.mock_2d` take `sparse=` and `rtol=` and pass them to
+  `Likelihoods.from_gaussian`, so large mocks on fine grids can store their likelihoods
+  sparse (#269).
 
 ### Changed
 
