@@ -43,6 +43,8 @@ changes" section sets out.
 
 - The `LogisticGP` docstring gives the measured accuracy of the default `boundary_factor`.
   It had claimed 4% at length scales up to the range, where the error is 13% (#276).
+- The validation page explains why intervals can cover small true fractions less often than
+  nominal, even with exact posteriors (#270).
 
 ## [0.3.0] - 2026-11-27
 
