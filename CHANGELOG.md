@@ -47,6 +47,10 @@ changes" section sets out.
 - `ExactPosterior.quantile` pools the weights of equal quadrature nodes. With counts of
   600, 300 and 100 and `n_grid=600`, quantiles of the first fraction were off by up to
   0.14 posterior SD. Between 2.5% and 97.5% they are now within 0.03 (#275).
+- The `LogisticGP` docstring gives the measured accuracy of the default `boundary_factor`.
+  It had claimed 4% at length scales up to the range, where the error is 13% (#276).
+- The validation page explains why intervals can cover small true fractions less often than
+  nominal, even with exact posteriors (#270).
 
 ## [0.3.0] - 2026-11-27
 

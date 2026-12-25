@@ -580,10 +580,13 @@ class LogisticGP(PopulationPrior):
         axis: 1024 on 1-D grids, 32 per axis on 2-D grids). Raise it for shorter length
         scales; that also lowers the default length-scale prior.
     boundary_factor : float
-        Ratio of the approximation box to the grid half-width. With the default
-        3, the centred covariance is within 4% of the exact kernel's for length
-        scales up to the range, where 1.5 pulled the edge bins towards the
-        mean).
+        Ratio of the box half-width to the grid half-width. At the default, the centred
+        covariance is within 4% of the exact one for length scales of 0.2 to 0.7 of the
+        range. At the full range it is 13% off. These errors are relative to the largest
+        exact entry, for the Matérn-3/2 kernel on 30 equal bins with the default
+        ``n_basis``. They can be larger with other kernels, on few bins or in 2-D. A larger
+        box is more accurate at long length scales, but needs a larger ``n_basis`` to
+        resolve the short ones.
     """
 
     def __init__(

@@ -68,6 +68,10 @@ Two tests check the ranks of each quantity for uniformity:
   counts; when its Bonferroni bound, $n_{\rm draw}$ times the statistic, is below
   $10^{-12}$, that bound is returned instead. This test is the more sensitive to bias.
 
+If the pipeline is calibrated, the ranks are uniform over all simulations. They need not be
+uniform within a group chosen by its true values, such as bins with small true fractions
+([coverage](#coverage)).
+
 `SBCResult.passed` applies a Bonferroni correction over the quantities and the tests.
 
 ### Coverage
@@ -77,6 +81,16 @@ Two tests check the ranks of each quantity for uniformity:
 any functional. With data simulated from the prior, Bayesian intervals have exactly their
 nominal {term}`coverage` on average over the prior. `CoverageResult.stderr` gives the
 binomial standard error of the nominal rate.
+
+The guarantee does not hold for each true value on its own. For a given number of objects,
+the lower end of a central interval stays above a positive value, even when the bin holds
+no objects. An exact posterior therefore misses any true fraction below that value.
+Intervals can cover a small true fraction less often than nominal. With a flat Dirichlet
+prior, most of these misses have the true fraction below the interval. With a
+concentration below one, as in `Dirichlet.reference()`, it can also lie above.
+
+Compare coverage averaged over the prior with the nominal level. If you split it by true
+fraction, some groups can fall short, such as the lowest one with a flat prior.
 
 ## The statistical tests
 

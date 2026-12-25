@@ -254,8 +254,8 @@ print(cov.levels, cov.average().round(2), cov.stderr().ravel().round(2))
 ```
 
 To see how the intervals behave for one particular truth, simulate from a fixed
-population instead of from the prior
-([why](../how-it-works/validation.md)).
+population instead of from the prior. Coverage can then differ from nominal
+([why](../how-it-works/validation.md#coverage)).
 
 ## Exact posteriors for small problems
 

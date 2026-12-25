@@ -570,3 +570,14 @@ Append-only. One entry per working session (or per step within a long session).
 - #264 (PR #267) merged after merging `main`; fast and slow suites pass on the combined
   code. Sparse `L @ x`, `L.T @ y` and Gibbs label draws run in row blocks on threads
   (DECISIONS #153).
+
+## 2026-12-25
+
+- #275 (PR #277) merged. `ExactPosterior.quantile` pools equal nodes; with three bins the
+  quantiles of the first fraction had snapped to the grid. `quantile(1.0)` still depends on
+  rounding in the summed weights.
+- #269 (PR #278) merged. `mock_1d` and `mock_2d` take `sparse=` and `rtol=`;
+  `mock.posteriors` stays untruncated (DECISIONS #154).
+- #276 and #270 (PR #279): the `LogisticGP` docstring gives the measured accuracy of the
+  default box, which stays at 3 (DECISIONS #155), and the validation page explains the
+  coverage of small true fractions.

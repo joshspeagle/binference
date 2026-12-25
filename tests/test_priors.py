@@ -828,6 +828,23 @@ def test_the_wider_gp_box_keeps_the_edges_free_at_long_length_scales():
     np.testing.assert_allclose(np.diag(hs)[[0, -1]], np.diag(exact)[[0, -1]], rtol=0.05)
 
 
+def test_the_default_gp_box_has_the_accuracy_its_docstring_states():
+    # within 4% from 0.2 to 0.7 of the range and 13% off at the full range (#276)
+    K = 30
+    b = P.LogisticGP().bind(Bins.linear(0, 1, K))
+    B, Pm = b.basis.factors[0], np.eye(K) - 1.0 / K
+    distance = np.abs(np.subtract.outer(b.bins.centers, b.bins.centers))
+
+    def error(ell):
+        s = np.exp(b.log_scales(np.array([1.0, ell]))[0])
+        r = np.sqrt(3) * distance / ell
+        exact = Pm @ ((1 + r) * np.exp(-r)) @ Pm
+        return np.abs(Pm @ (B * s**2) @ B.T @ Pm - exact).max() / np.abs(exact).max()
+
+    assert max(error(ell) for ell in np.linspace(0.2, 0.7, 11)) < 0.04
+    assert error(1.0) == pytest.approx(0.13, abs=0.005)
+
+
 def test_a_fixed_gp_length_scale_below_the_resolution_warns():
     with pytest.warns(binference.InputWarning, match="n_basis"):
         P.LogisticGP(length_scale=0.05).bind(Bins.linear(0, 1, 40))
