@@ -1,6 +1,6 @@
 # Plan
 
-**Current position:** 0.3.0 is released (#239, #225 closed 2026-11-27). Work since then comes from downstream use at catalogue scale: sparse construction (#263) and threaded sparse kernels (#264) are merged; the larger-than-memory design (#265) is open. The walkthrough's phases and the teardown (DECISIONS #106) are finished; their record is `LOG.md` and `DECISIONS.md`, and their material is archived at commit `3c12aa3` by #227 (DECISIONS #135).
+**Current position:** 0.3.0 is released (#239, #225 closed 2026-11-27). Work since then comes from downstream use at catalogue scale: sparse construction (#263) and threaded sparse kernels (#264) are merged, and so are storage options for the mocks (#269), a fix to exact quantiles (#275) and two documentation corrections (#270, #276); the larger-than-memory design (#265) is open. The walkthrough's phases and the teardown (DECISIONS #106) are finished; their record is `LOG.md` and `DECISIONS.md`, and their material is archived at commit `3c12aa3` by #227 (DECISIONS #135).
 
 ## Stages to 0.3.0
 
@@ -34,7 +34,16 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 |---|---|---|
 | #263 | Sparse, chunked construction for every likelihood constructor | done (#266, DECISIONS #152) |
 | #264 | Sparse kernels in row blocks on threads | done (#267, DECISIONS #153) |
+| #269 | Storage options on the Gaussian mocks | done (#278, DECISIONS #154) |
 | #265 | Catalogues larger than memory (design) | open |
+
+## After 0.3.0: corrections
+
+| Issue | Item | Status |
+|---|---|---|
+| #275 | Exact quantiles with tied quadrature nodes | done (#277) |
+| #276 | Stated accuracy of the default `LogisticGP` box | done (#279, DECISIONS #155) |
+| #270 | Coverage of small true fractions explained in the docs | done (#279) |
 
 ## Deferred ideas
 
