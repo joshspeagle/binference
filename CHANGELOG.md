@@ -55,6 +55,8 @@ changes" section sets out.
   At 1 it had depended on rounding in the sum of the weights (#280).
 - `simulate.mock_1d` no longer gives NaN posteriors for objects far from the interim prior
   (#281).
+- `binning_bias` rebuilds Gaussian likelihoods with the `sparse=` and `rtol=` they were built
+  with. It had rebuilt them with the defaults, usually dense (#282).
 
 ## [0.3.0] - 2026-11-27
 

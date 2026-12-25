@@ -1854,11 +1854,12 @@ class PopulationResult(_IndividualMixin):
 
         ``build(bins_or_basis)`` returns the likelihoods of the fit's data on what it is
         given, e.g. ``lambda b: Likelihoods.from_gaussian(mean, b, sigma)``; likelihoods
-        from :meth:`Likelihoods.from_gaussian` rebuild themselves without it. The
-        reference is fitted on ``Basis(self.bins, order, resolution)`` with this fit's
-        prior (or ``prior``), selection, engine (or ``method``), chains and draws (or
-        ``n_samples``), and a Gibbs fit's warm-up and thinning when the engine is the
-        same; ``engine_kwargs`` go to the engine.
+        from :meth:`Likelihoods.from_gaussian` rebuild themselves without it, with the
+        same storage options. The reference is fitted on
+        ``Basis(self.bins, order, resolution)`` with this fit's prior (or ``prior``),
+        selection, engine (or ``method``), chains and draws (or ``n_samples``), and a
+        Gibbs fit's warm-up and thinning when the engine is the same; ``engine_kwargs``
+        go to the engine.
 
         The fit's selection keeps only its bin averages, so the reference sees it flat
         within bins; to test a selection's shape within bins as well, attach it to the
