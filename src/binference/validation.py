@@ -80,6 +80,9 @@ class ExactPosterior:
     def quantile(self, q: Any, k: int) -> np.ndarray:
         """Quantiles of the marginal posterior of fraction ``k``.
 
+        They interpolate linearly between the nodes, so a posterior only a few node
+        spacings wide needs a larger ``n_grid`` in :func:`exact_posterior`.
+
         Parameters
         ----------
         q : float or array_like
@@ -87,10 +90,11 @@ class ExactPosterior:
         k : int
             Bin index.
         """
-        x = self.points[:, k]
-        o = np.argsort(x)
-        c = np.cumsum(self.weights[o])
-        return np.interp(q, c - 0.5 * self.weights[o], x[o])
+        # K = 3 repeats each value of the first fraction n_grid times: pool equal nodes,
+        # or the quantiles snap to the nodes
+        x, inverse = np.unique(self.points[:, k], return_inverse=True)
+        w = np.bincount(inverse, weights=self.weights)
+        return np.interp(q, np.cumsum(w) - 0.5 * w, x)
 
 
 def exact_posterior(

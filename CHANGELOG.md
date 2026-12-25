@@ -39,6 +39,12 @@ changes" section sets out.
 - Sparse label draws never land on an entry without mass, even for a uniform at the very
   ends of its range.
 
+### Fixed
+
+- `ExactPosterior.quantile` pools the weights of equal quadrature nodes. With counts of
+  600, 300 and 100 and `n_grid=600`, quantiles of the first fraction were off by up to
+  0.14 posterior SD. Between 2.5% and 97.5% they are now within 0.03 (#275).
+
 ## [0.3.0] - 2026-11-27
 
 ### Added
