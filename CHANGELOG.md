@@ -53,6 +53,8 @@ changes" section sets out.
   nominal, even with exact posteriors (#270).
 - `ExactPosterior.quantile` at 0 and 1 returns the outermost quadrature nodes with weight.
   At 1 it had depended on rounding in the sum of the weights (#280).
+- `simulate.mock_1d` no longer gives NaN posteriors for objects far from the interim prior
+  (#281).
 
 ## [0.3.0] - 2026-11-27
 

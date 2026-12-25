@@ -220,7 +220,8 @@ def mock_1d(
         this interim prior (``"gaussian"`` gives a broad Gaussian), as
         ``mock.posteriors`` with masses ``mock.interim``. Masses and ``"flat"``
         are flat in ``u`` within each bin, as :meth:`Likelihoods.from_samples`
-        reads them. ``mock.posteriors`` is always dense and untruncated.
+        reads them. ``mock.posteriors`` is always dense and untruncated,
+        and zero in bins where ``mock.interim`` underflows to zero.
     samples_per_object : int
         If positive, also return that many posterior samples per object
         as ``mock.samples``, under the interim prior; without one, under
@@ -272,16 +273,21 @@ def mock_1d(
         sparse=sparse,
         rtol=rtol,
     )
-    lk, obs, sigma = mock.likelihoods, mock.measurements["mean"], mock.measurements["sigma"]
+    obs, sigma = mock.measurements["mean"], mock.measurements["sigma"]
     if interim is not None:
         if isinstance(interim, str) and interim == "gaussian":
             lo, hi = bins.range[0]
             interim = stats.norm(0.4 * lo + 0.6 * hi, 0.3 * (hi - lo))
         interim = _as_density(interim, bins)
         Pi = interim.masses(bins, tol=1e-6)
-        if rtol > 0:  # truncated rows could miss every bin where the interim prior has mass
-            lk = Likelihoods.from_gaussian(obs, bins, sigma, warn_outside=False)
-        P = lk.toarray() * Pi[None, :]  # row scales are irrelevant after normalising
+        # over the prior's bins only: scaled to a peak elsewhere, a distant object's
+        # likelihoods could underflow in all of them
+        P = np.tile(Pi, (obs.size, 1))
+        has = Pi > 0
+        if has.sum() > 1:  # with one bin the data change nothing
+            inside = Bins(bins.edges[0], bins.measures[0], mask=bins.unflatten(has) == 1)
+            lk = Likelihoods.from_gaussian(obs, inside, sigma, warn_outside=False)
+            P[:, has] *= lk.toarray()
         mock.posteriors = P / P.sum(axis=1, keepdims=True)
         mock.interim = Pi
     if samples_per_object != 0:

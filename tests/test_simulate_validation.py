@@ -168,6 +168,17 @@ def test_truncated_mock_likelihoods_leave_the_posteriors_alone():
     assert np.sum(truncated.likelihoods.toarray() == 0) > np.sum(full.likelihoods.toarray() == 0)
 
 
+def test_mock_posteriors_are_finite_far_from_the_interim_prior():
+    bins = Bins.linear(0, 3, 30, mask=np.arange(30) != 1)
+    kwargs = {"noise": (0.02, 0.05), "rng": 3}
+    m = mock_1d(200, bins, interim=stats.uniform(0, 0.4), **kwargs)
+    np.testing.assert_allclose(m.posteriors.sum(axis=1), 1.0)
+    far = m.measurements["mean"] > 2  # tens of sigma beyond the prior, whose last bin is 2
+    assert far.any() and np.all(m.posteriors[far].argmax(axis=1) == 2)
+    one = mock_1d(200, bins, interim=stats.uniform(0, 0.1), **kwargs).posteriors
+    assert np.all(one[:, 0] == 1.0)
+
+
 def test_mock_2d_categorical_unfolding():
     m2 = mock_2d(300, rng=5)
     assert m2.likelihoods.K == 400 and m2.truth.values.shape == (300, 2)
