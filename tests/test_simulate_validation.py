@@ -198,6 +198,18 @@ def test_exact_posterior_conjugate():
         binference.validation.exact_posterior(lk, P.LogisticNormal())
 
 
+def test_exact_posterior_quantiles_of_a_narrow_posterior_match_the_beta_marginal():
+    # each value of the first fraction repeats at n_grid nodes. Interpolating between the
+    # pooled nodes leaves 0.03 posterior SD here; snapping to the nodes left 0.12
+    counts = np.array([600, 300, 100])
+    ex = binference.validation.exact_posterior(Likelihoods(np.eye(3), weights=counts), n_grid=600)
+    a = 1.0 + counts
+    q = np.array([0.025, 0.16, 0.5, 0.84, 0.975])
+    for k in range(3):
+        truth = stats.beta(a[k], a.sum() - a[k])
+        np.testing.assert_allclose(ex.quantile(q, k), truth.ppf(q), atol=0.05 * truth.std())
+
+
 def test_exact_posterior_refuses_a_prior_beside_a_model():
     # the prior was ignored: a model carries its own
     lk = Likelihoods(np.eye(3)[[0, 1, 2, 0]])
