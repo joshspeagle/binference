@@ -51,6 +51,8 @@ changes" section sets out.
   It had claimed 4% at length scales up to the range, where the error is 13% (#276).
 - The validation page explains why intervals can cover small true fractions less often than
   nominal, even with exact posteriors (#270).
+- `ExactPosterior.quantile` at 0 and 1 returns the outermost quadrature nodes with weight.
+  At 1 it had depended on rounding in the sum of the weights (#280).
 
 ## [0.3.0] - 2026-11-27
 

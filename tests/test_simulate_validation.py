@@ -210,6 +210,14 @@ def test_exact_posterior_quantiles_of_a_narrow_posterior_match_the_beta_marginal
         np.testing.assert_allclose(ex.quantile(q, k), truth.ppf(q), atol=0.05 * truth.std())
 
 
+def test_the_extreme_exact_quantiles_are_the_outermost_nodes_with_weight():
+    # rounding puts the sum of these weights above one
+    lk = Likelihoods(np.eye(2), weights=np.array([600.0, 400.0]))
+    ex = binference.validation.exact_posterior(lk)
+    x = ex.points[ex.weights > 0, 0]
+    np.testing.assert_array_equal(ex.quantile([0.0, 1.0], 0), [x.min(), x.max()])
+
+
 def test_exact_posterior_refuses_a_prior_beside_a_model():
     # the prior was ignored: a model carries its own
     lk = Likelihoods(np.eye(3)[[0, 1, 2, 0]])
