@@ -850,21 +850,23 @@ class PopulationModel:
         treats the prior's concentrations as objects whose bins are known, so ``r`` is the
         :meth:`missing_information` with them added to the known labels. Under a Dirichlet
         prior of total concentration :math:`A`, :math:`r = f\,N/(N+A)` for :math:`f` at the
-        same point. With a selection, :math:`N` counts the imputed objects too.
+        same point, where :math:`f` is below one. With a selection, :math:`N` counts the
+        imputed objects too.
 
         Parameters
         ----------
         value : ndarray (K,)
             Fractions or rates where the draws are: the posterior mean, or the most probable
             population with ``space="unconstrained"``. At a mode with empty bins the time can
-            be too short.
+            be too short. It is infinite where the log posterior curves upward, as it can at
+            the posterior mean when concentrations are far below one.
         max_objects, rng, chunk
             As for :meth:`missing_information`.
         """
         if not self.prior.conjugate:
             raise ValueError("Gibbs needs a conjugate prior (the Dirichlet family or GammaRates).")
         r = self._missing_share(value, 1.0, max_objects, rng, chunk)
-        return (1.0 + r) / max(1.0 - r, 1e-12)
+        return (1.0 + r) / (1.0 - r) if r < 1.0 else np.inf
 
     def _missing_share(
         self, value: np.ndarray, shift: float | None, max_objects: int, rng: RNGLike, chunk

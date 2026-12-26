@@ -134,8 +134,9 @@ exactly $1+2N/A$. For the other conjugate priors the concentrations enter
 $I_c$ and $I_{\rm obs}$ in the same way.
 {meth}`~binference.PopulationModel.gibbs_autocorrelation_time` computes $\tau_{\rm int}$.
 It describes small moves around one point, best inside the simplex, such as the posterior
-mean. A posterior
-far from Gaussian can mix several times more slowly, as with concentrations far below one.
+mean. With concentrations far below one the posterior is far from Gaussian: Gibbs can then
+mix several times more slowly than predicted, and the time can come out infinite at the
+mean.
 
 $f$ rises towards one as the likelihoods widen compared with the bins (explainer
 {ref}`explainer-v14`).
@@ -146,9 +147,9 @@ catalogues of 500 objects in ten bins on $[0, 3]$, half of them from two peaks a
 uniform, one mock for each width. $f$ is taken at the mock's true population, which
 occupies every bin; the dot marks the chosen width. Bottom: 400 iterations of a Gibbs
 sampler (data augmentation under the default Dirichlet prior) started at that population,
-for the bin whose trace has the largest lag-one autocorrelation. The readout gives $f$, $f_{\rm G}$,
-the predicted $\tau_{\rm int}$ and the trace's lag-one autocorrelation. $f_{\rm G}$
-predicts the slowest direction; a single bin mixes somewhat faster.
+for the bin whose trace has the largest lag-one autocorrelation. The readout gives $f$,
+$f_{\rm G}$, the predicted $\tau_{\rm int}$ and the trace's lag-one autocorrelation.
+$f_{\rm G}$ predicts the slowest direction; a single bin mixes somewhat faster.
 ```
 
 The figure below shows longer runs, up to likelihoods one bin wide, on a different

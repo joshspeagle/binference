@@ -197,7 +197,8 @@ class Auto(Engine):
                 if f <= self.max_gibbs_missing:
                     chains = kw.get("n_chains", _options(Gibbs)["n_chains"].default)
                     aim = self.extend_target * self.target_ess
-                    n = max(_default_draws(Gibbs), ceil(aim * self._tau / chains))
+                    need = min(aim * self._tau / chains, 1e12)  # the time can be infinite
+                    n = max(_default_draws(Gibbs), ceil(need))
                     if n <= self.max_gibbs_draws:
                         n = n if n_samples is None else max(n, n_samples)
                         out.append(("gibbs", f"conjugate prior, missing information {f:.2f}", n))

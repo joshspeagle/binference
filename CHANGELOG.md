@@ -29,7 +29,7 @@ changes" section sets out.
 - Under `method="auto"`, the length of Gibbs's first run counts the prior's concentrations as
   well as the data, and aims 20% above `target_ess` (#272). It is shorter where the prior is
   not negligible, e.g. 1,000 draws per chain in place of 2,810 for 300 objects in 30 bins
-  under `Dirichlet(5.0)`. Seeded results of those fits change. A run that falls short of
+  with errors of 0.4 bins, under `Dirichlet(5.0)`. Seeded results of those fits change. A run that falls short of
   `target_ess` is still extended. `check()`'s hint after a Gibbs run gives the time predicted
   in the same way.
 - With the default `sparse=None`, every `from_*` constructor stores its likelihoods

@@ -412,6 +412,10 @@ def test_gibbs_autocorrelation_time_with_flat_likelihoods_is_set_by_the_prior_al
     ):
         tau = PopulationModel(lk, prior).gibbs_autocorrelation_time(value)
         assert tau == pytest.approx(1 + 2 * 300 / A, rel=1e-6)
+    # a prior too weak to curve the log posterior downward away from its modes
+    mock = binference.simulate.mock_1d(300, Bins.linear(0, 3, 15), noise=0.15, rng=1)
+    m = PopulationModel(mock.likelihoods, P.Dirichlet(0.05))
+    assert m.gibbs_autocorrelation_time(np.full(15, 1 / 15)) == np.inf
     with pytest.raises(ValueError, match="conjugate prior"):
         PopulationModel(lk, P.LogisticNormal()).gibbs_autocorrelation_time(value)
 
