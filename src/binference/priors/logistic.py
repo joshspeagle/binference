@@ -422,8 +422,8 @@ class _BoundLogisticNormal(_BoundLogistic):
 # ----------------------------------------------------------------------------
 # LogisticRandomWalk
 # ----------------------------------------------------------------------------
-#: Size of the half-normal prior on the standard deviation of :math:`\eta` around its trend
-#: that the default ``scale`` of :class:`LogisticRandomWalk` keeps to on many bins.
+#: Size of the half-normal prior on the standard deviation of the log-fractions around their
+#: trend that the default ``scale`` of :class:`LogisticRandomWalk` keeps to on many bins.
 _DEFAULT_SPREAD = 4.0
 
 
