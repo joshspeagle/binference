@@ -20,7 +20,6 @@ changes" section sets out.
 - `simulate.mock_1d` and `simulate.mock_2d` take `sparse=` and `rtol=` and pass them to
   `Likelihoods.from_gaussian`, so large mocks on fine grids can store their likelihoods
   sparse (#269).
-
 - `infer` and `check()` warn when a Dirichlet-family or Gamma prior puts more than 10% of the
   population into bins the data leave empty, as a flat Dirichlet does on a sparse grid (#274).
   `check(strict=True)` raises there. The priors and bins guides say how to estimate the share
@@ -39,9 +38,9 @@ changes" section sets out.
 - Under `method="auto"`, the length of Gibbs's first run counts the prior's concentrations as
   well as the data, and aims 20% above `target_ess` (#272). It is shorter where the prior is
   not negligible, e.g. 1,000 draws per chain in place of 2,810 for 300 objects in 30 bins
-  with errors of 0.4 bins, under `Dirichlet(5.0)`. Seeded results of those fits change. A run that falls short of
-  `target_ess` is still extended. `check()`'s hint after a Gibbs run gives the time predicted
-  in the same way.
+  with errors of 0.4 bins, under `Dirichlet(5.0)`. Seeded results of those fits change. A run
+  that falls short of `target_ess` is still extended. `check()`'s hint after a Gibbs run gives
+  the time predicted in the same way.
 - `PolyaTree`'s default `power` is 1, not 2 (#271). With errors about as wide as the bins,
   the old default held neighbouring bins too close to each other, and its intervals were too
   narrow where the population is steep: 90% intervals covered 83% of bins on average over 40
