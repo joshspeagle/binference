@@ -24,6 +24,11 @@ EDGE_INSET = 1e-9
 #: to count as confirmed; below it, those cells are refined until one does. A function
 #: continuous at the point gets there as the cells shrink.
 CONFIRM_SHARE = 0.9
+#: A cell may be at most two to this power times as wide as the cell across one of its
+#: faces: a feature just past the face can fall between the points of a much wider cell.
+MAX_GRADE = 1
+# multipliers that hash a cell's row, bin, level and place; a collision costs only a split
+_HASH = np.random.default_rng(0).integers(2**62, size=64) * 2 + 1
 
 
 def _gauss(n: int) -> tuple[np.ndarray, np.ndarray]:
@@ -90,9 +95,13 @@ def bin_log_average(
     :data:`CONFIRM_SHARE` of is a feature narrower than the children's points: the cells
     holding that point are refined until one confirms it, or to ``max_depth``, which also
     warns. A value that could give less than ``tol`` of the row's reference in its cell is
-    left alone. One value is followed per cell, so a second narrow feature that a point of
-    the same cell happened to read, like one no point reads, can go unseen. With ``n_sub``
-    a fixed ``n_sub``-point rule is used instead.
+    left alone. A cell is also split while it is more than ``2**MAX_GRADE`` times as wide as
+    a cell across one of its faces, if that cell's average held over it would reach ``tol``
+    (:data:`MAX_GRADE`). This finds a narrow peak just past a face. Some narrow features can
+    still go unseen: a second one that a point of the same cell happened to read, since one
+    value is followed per cell; one that no point reads and no cell beside it sees; and one
+    that the two rules happen to read alike. With ``n_sub`` a fixed ``n_sub``-point rule is
+    used instead.
 
     The Gauss-Legendre points leave the outer 4.7% of a cell at each end unread, so
     a jump there goes unseen. With ``jumps`` each cell is also checked against
@@ -107,7 +116,7 @@ def bin_log_average(
     ``must_split(z_lo, z_hi, r)`` (per-row mode) marks cells, given by their
     bounds in ``z``, that must be split whatever the error estimate says: a
     function narrower than a cell can fall between the points of every rule,
-    which then agree on a wrong value.
+    which then agree on a wrong value. It replaces the check across faces.
     """
     if not tol > 0 or max_depth < 0:
         raise ValueError(
@@ -204,6 +213,54 @@ def bin_log_average(
         z_hi = np.stack([inv(hi[:, d]) for d, inv in enumerate(inverse)], axis=-1)
         return must_split(z_lo, z_hi, row)
 
+    bin_lo, bin_width = lo[: bins.K], (hi - lo)[: bins.K]
+    position = np.stack(j, axis=-1)  # (K, ndim): each bin's place on the axes
+    bin_at = np.full([e.size + 1 for e in edges], -1)  # the bin at a place, -1 for none
+    bin_at[tuple(position.T + 1)] = np.arange(bins.K)
+
+    def beside_finer(share, top):
+        # the cells more than 2**MAX_GRADE times as wide as one across a face. share is each
+        # cell's log average relative to its row's reference: the finer cell counts only if
+        # its average, held over the wide cell, would reach tol. The wide cell is the one
+        # facing top, the finer cell's largest point
+        width = hi - lo
+        narrow = (bin_width.max(axis=0) > 1.001 * 2**MAX_GRADE * width).any(axis=1)
+        narrow &= (width > 0).all(axis=1)
+        finer = np.flatnonzero(narrow & (share + logvol.max() >= log_tol))
+        if not finer.size:
+            return np.zeros(owner.size, dtype=bool)
+        r = np.zeros_like(owner) if row is None else row
+
+        def key(r, own, level, place):  # a cell, by its place among its bin's, as one integer
+            return np.column_stack([r, own, level, place.astype(np.int64)]) @ _HASH[: 3 + nd]
+
+        r_f, own_f, share_f, width_f = r[finer], owner[finer], share[finer], width[finer]
+        across = []  # the cells that would be too wide, whether they exist or not
+        for d, side in product(range(nd), (-1, 1)):
+            at = (top[finer] - bin_lo[own_f]) / bin_width[own_f]  # as fractions of the bin
+            mid = 0.5 * (lo + hi)[finer, d] + side * width_f[:, d]
+            at[:, d] = (mid - bin_lo[own_f, d]) / bin_width[own_f, d]
+            out = (at[:, d] < 0) | (at[:, d] > 1)  # in the next bin, at its near end
+            at[out, d] = 0.0 if side > 0 else np.nextafter(1.0, 0.0)
+            to = position[own_f]
+            to[:, d] += side * out
+            own = bin_at[tuple(to.T + 1)]
+            ratio = bin_width[own, d] / width_f[:, d]
+            for level in range(min(max_depth, 60) + 1):
+                ok = (own >= 0) & (ratio * 0.5**level > 1.001 * 2**MAX_GRADE)
+                if not ok.any():
+                    break
+                ok &= share_f - level * log_kids + logvol[own] >= log_tol
+                place = np.floor(at[ok] * 2.0**level)
+                across.append(key(r_f[ok], own[ok], np.full(ok.sum(), level), place))
+        if not across:
+            return np.zeros(owner.size, dtype=bool)
+        level = np.rint(-logfrac / log_kids).astype(np.int64)
+        place = np.rint((lo - bin_lo[owner]) / bin_width[owner] * 2.0 ** level[:, None])
+        wide = np.isin(key(r, owner, level, np.minimum(place, 2.0**60)), np.concatenate(across))
+        # one at max_depth, which warns, only if it does not itself read a value that matters
+        return wide & ((level < max_depth) | (share + logfrac + logvol[owner] < log_tol))
+
     # the nodes of every rule on the unit cube, as one list
     units = np.concatenate([r.t[r.idx].T for r in rules])
     offsets = np.cumsum([0, *(len(r.logw) for r in rules[:-1])])
@@ -259,6 +316,18 @@ def bin_log_average(
             excess = excess & ~mask
         split = excess.any(axis=0) if rows is None else excess
         split |= forced
+        if must_split is None:  # must_split finds the narrow features itself
+            cells = np.arange(owner.size)
+            if rows is None:  # each cell for the row it matters most to
+                with np.errstate(invalid="ignore"):  # NaN where a row reads nothing
+                    shares = np.nan_to_num(fine - ref[:, None], nan=-np.inf, neginf=-np.inf)
+                which_row = shares.argmax(axis=0)
+                share = shares[which_row, cells]
+            else:
+                with np.errstate(invalid="ignore"):
+                    share, which_row = fine - ref[row], row
+            top = lo + (hi - lo) * units[pick(node, which_row, cells)]
+            split |= beside_finer(share, top)
         deep = logfrac < max_logfrac
         # a claim whose whole cell would be below tol of the row is left alone
         live = c_peak + logfrac[c_cell] >= pick(scale, c_row, c_cell) + log_tol
