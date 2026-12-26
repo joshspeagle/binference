@@ -590,3 +590,8 @@ Append-only. One entry per working session (or per step within a long session).
 - #284 (PR #285) merged.
 - #286: the same error fixed in the other callers of the adaptive quadrature: `from_density`,
   `Density` masses and selection averages (DECISIONS #160).
+
+## 2026-12-26
+
+- #274: `infer` and `check()` warn when the prior fills bins the data leave empty
+  (DECISIONS #164).
