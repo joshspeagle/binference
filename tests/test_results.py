@@ -1,6 +1,7 @@
 """Tests for PopulationResult and PointEstimate (spec 7; R-OUT-*)."""
 
 import pickle
+import re
 import warnings
 
 import numpy as np
@@ -584,6 +585,58 @@ def test_check_reports_missing_information_when_gibbs_mixes_slowly(tmp_path):
     for again in (loaded, PopulationResult.load(path).attach(mock.likelihoods)):
         with pytest.warns(binference.ConvergenceWarning, match=r"information [01]\.\d\d\)"):
             again.check()
+
+
+def test_a_flat_dirichlet_that_fills_the_empty_cells_of_a_sparse_grid_is_flagged():
+    edges = np.linspace(0, 1, 21)
+    bins = Bins.grid(edges, edges)
+    rho = binference.simulate.population(bins, "banana")
+    rho = np.where(rho > 1e-3 * rho.max(), rho, 0.0) / rho.sum()
+    mock = binference.simulate.mock_2d(600, bins, density=rho, noise=0.03, rng=1)
+    kw = {"method": "gibbs", "n_chains": 2, "n_warmup": 100, "n_samples": 100, "rng": 0}
+    res = binference.infer(mock.likelihoods, **kw, check=False)
+    with pytest.warns(binference.InputWarning, match=r"in \d+ bins that the data leave") as rec:
+        res._warn_inputs()
+    # each cell the data leave empty keeps its pseudo-count: alpha = 1 of N + K in all
+    empty = res.data_support < 0.1
+    share = empty.sum() / (600 + bins.K)
+    assert res.samples[:, empty].sum(axis=1).mean() == pytest.approx(share, abs=0.01)
+    stated = float(re.search(r"puts (\d+)%", str(rec[0].message))[1]) / 100
+    assert stated == pytest.approx(share, abs=0.02)
+    assert rho[empty].sum() < 0.01
+
+    # a mask fixed in advance removes the cells, and one pseudo-count in all puts little there
+    masked = Bins.grid(edges, edges, mask=bins.unflatten(rho) > 0)
+    lk = binference.Likelihoods.from_gaussian(
+        mock.measurements["mean"], masked, mock.measurements["sigma"], warn_outside=False
+    )
+    binference.infer(lk, **kw, check=False)._warn_inputs()  # a warning is an error here
+    prior = binference.priors.Dirichlet(0.1)
+    binference.infer(mock.likelihoods, prior, **kw, check=False)._warn_inputs()
+
+
+def test_population_that_a_selection_puts_in_bins_without_data_is_not_blamed_on_the_prior():
+    # one object in the upper half counts for 50 in the lower; the prior holds 0.2 in all
+    bins = Bins.linear(0, 1, 400)
+    S = np.where(np.arange(400) < 200, 1.0, 0.02)
+    mock = binference.simulate.mock_1d(
+        200, bins, density="uniform", noise=0.02, rng=2, selection=S
+    )
+    kw = {"method": "gibbs", "n_chains": 2, "n_warmup": 100, "n_samples": 100, "rng": 0}
+    res = binference.infer(mock.likelihoods, P.Dirichlet(5e-4), **kw, check=False)
+    assert res.samples[:, res.data_support < 0.1].sum(axis=1).mean() > 0.2
+    res._warn_inputs()  # a warning is an error here
+    flat = binference.infer(mock.likelihoods, **kw, check=False)
+    with pytest.warns(binference.InputWarning, match="that the data leave empty"):
+        flat._warn_inputs()
+
+
+def test_the_prior_of_bare_likelihoods_attached_to_a_loaded_fit_is_not_checked(tmp_path):
+    mock = binference.simulate.mock_1d(12, Bins.linear(0, 1, 30), noise=0.02, rng=1)
+    kw = {"method": "nuts", "n_chains": 1, "n_warmup": 50, "n_samples": 50, "rng": 0}
+    res = binference.infer(mock.likelihoods, P.LogisticNormal(), **kw, check=False)
+    res.save(str(tmp_path / "fit.npz"))
+    PopulationResult.load(str(tmp_path / "fit.npz")).attach(mock.likelihoods)._warn_inputs()
 
 
 @pytest.mark.parametrize("n", [0, -1, 2.5])

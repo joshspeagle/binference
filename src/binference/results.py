@@ -69,6 +69,13 @@ INJECTIONS_MIN_RECOVERED = 20
 #: :data:`INJECTIONS_MIN_RECOVERED`.
 INJECTIONS_SPARSE_SHARE_MAX = 0.1
 
+#: A bin whose data support is below this many objects is empty as far as the data tell.
+EMPTY_SUPPORT_MAX = 0.1
+
+#: Largest share of the population that a prior may put into bins the data leave empty (see
+#: :data:`EMPTY_SUPPORT_MAX`).
+EMPTY_SHARE_MAX = 0.1
+
 
 # ----------------------------------------------------------------------------
 # Summary table
@@ -219,12 +226,16 @@ class _IndividualMixin:
 
         return plot_individual(self, i, **kwargs)
 
+    _fit_model = True  # whether the model is the fit's own (not bare likelihoods attached)
+
     def _input_problems(self) -> tuple[list[str], list[str]]:
-        """The problems with the inputs, and hints: the sample noise at the fit, and
-        injections too few where much of the population lies, for every engine."""
+        """The problems with the inputs, and hints, for every engine: injections too few
+        where much of the population lies, the sample noise at the fit, and population in
+        bins the data leave empty."""
         problems, hints = self._injection_problems()
-        noise, noise_hints = self._sample_noise_problems()
-        return problems + noise, hints + noise_hints
+        for more, more_hints in (self._sample_noise_problems(), self._empty_bin_problems()):
+            problems, hints = problems + more, hints + more_hints
+        return problems, hints
 
     def _injection_problems(self) -> tuple[list[str], list[str]]:
         spec = self.model.selection_spec if self.model is not None else None
@@ -266,6 +277,32 @@ class _IndividualMixin:
                 f"> {SAMPLE_VARIANCE_MAX:g} at the fitted population"
             ],
             ["draw more samples per object, or use wider bins or floor="],
+        )
+
+    def _empty_bin_problems(self) -> tuple[list[str], list[str]]:
+        # pseudo-counts only: a smoothness prior is meant to extend the fit past the data
+        if self.model is None or not self._fit_model or not self.model.prior.conjugate:
+            return [], []
+        support, spec = self.data_support, self.model.selection_spec
+        empty = support < EMPTY_SUPPORT_MAX
+        if spec is not None and spec._recovered is not None:  # reported with the injections
+            empty &= spec._recovered >= INJECTIONS_MIN_RECOVERED
+        # beyond the share the data themselves put there: their support, over the selection
+        rho = self._rho_draws().mean(axis=0)
+        phi = np.atleast_2d(self.selected).mean(axis=0)
+        data = support * np.divide(rho, phi, out=np.zeros_like(rho), where=phi > 0)
+        share = float(rho[empty].sum() - data[empty].sum() / data.sum())
+        if share <= EMPTY_SHARE_MAX:
+            return [], []
+        return (
+            [
+                f"the prior puts {share:.0%} of the population in {empty.sum()} bins that the "
+                f"data leave empty (data support below {EMPTY_SUPPORT_MAX:g} objects)"
+            ],
+            [
+                "leave out bins known to be empty or hidden by the selection (mask= on a grid), "
+                "use fewer bins, or use a smoothness prior"
+            ],
         )
 
     def _warn_inputs(self) -> None:
@@ -1217,8 +1254,6 @@ class PopulationResult(_IndividualMixin):
         """The selection function of the fit, kept through :meth:`save` and :func:`load`."""
         return self._selection
 
-    _fit_model = True  # whether the model is the fit's own (not bare likelihoods attached)
-
     def _fit_model_only(self, what: str) -> PopulationModel:
         # the fit's model, refused when bare likelihoods were attached after load
         if not self._fit_model:
@@ -1689,7 +1724,7 @@ class PopulationResult(_IndividualMixin):
         Sampler problems raise a :class:`~binference.ConvergenceWarning`; problems
         with the inputs (Monte Carlo noise of sample likelihoods, binned counts
         the response does not describe, injections too few where much of the population
-        lies) an :class:`~binference.InputWarning`.
+        lies, a prior that fills bins the data leave empty) an :class:`~binference.InputWarning`.
         For binned inputs with more measured than truth bins, the counts are
         tested with :meth:`Response.predictive_pvalue` over ``n_predictive``
         draws, and flagged below ``predictive_p_min``. With ``support_min``, bins whose
@@ -2174,8 +2209,8 @@ class PointEstimate(_IndividualMixin):
     def check(self, *, kkt_max: float = 1e-4, strict: bool = False) -> list[str]:
         """Warn (or raise with ``strict=True``) when the optimiser did not converge, when the
         KKT gap (per object; see :meth:`PopulationModel.kkt_gap`) exceeds ``kkt_max``, when
-        sample likelihoods carry too much Monte Carlo noise, or when injections are too few
-        where much of the population lies.
+        sample likelihoods carry too much Monte Carlo noise, when injections are too few
+        where much of the population lies, or when the prior fills bins without data.
 
         Estimates found by L-BFGS in unconstrained coordinates have no KKT gap (NaN); for
         them the check is ``converged`` (see ``tol`` of :class:`~binference.engines.MAP`).

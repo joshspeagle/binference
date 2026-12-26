@@ -593,6 +593,8 @@ Append-only. One entry per working session (or per step within a long session).
 
 ## 2026-12-26
 
+- #274: `infer` and `check()` warn when the prior fills bins the data leave empty
+  (DECISIONS #164).
 - #273: `LogisticRandomWalk`'s default prior on `scale` narrows with the number of bins
   (DECISIONS #163).
 - #272: the run length `auto` gives Gibbs counts the prior's concentrations

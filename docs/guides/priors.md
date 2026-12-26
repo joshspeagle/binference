@@ -47,12 +47,25 @@ for p in (flat, sparse, informed):
 
 - **`Dirichlet(1.0)`**: use it unless you have a reason not to.
 - **`Dirichlet.reference()`**: use it when the number of bins $K$ is comparable to the
-  number of objects $N$. There the default biases the fit toward equal fractions.
+  number of objects $N$. There the default biases the fit toward equal fractions. Gibbs
+  and NUTS can mix slowly under it, so heed the convergence warnings.
 - **`Dirichlet.from_base_measure(a)`**: use it on unequal bins, so the prior means the
   same density however you bin.
 - **`Dirichlet.from_counts(counts, strength)`**: use it when you have the counts
   $n^{\rm ref}_k$ of a reference sample. `strength` is $\kappa$: 1 trusts the sample
   fully, and smaller values trust it less.
+
+**On a grid with many empty cells**, the default adds one pseudo-object to every cell. If
+$K_0$ of the $K$ cells hold no objects, at least $K_0/(N+K)$ of the posterior population
+lands in them. That is 29% for 5000 objects on a 50 × 50 grid with 2200 empty cells. The
+share grows when the likelihoods are wider than a cell: in one test on a 30 × 30 grid it
+rose from 19% to 25% between errors of one cell and of three. The bands of single cells do not reveal the loss, because each is
+wide.
+
+`infer` warns when bins without data hold more than 10% of the population. It counts only
+bins that no likelihood reaches, so with wide likelihoods the loss is larger than the
+warning states, and a loss without a warning is possible. The
+[bins guide](bins.md#check-the-binning) says what to do.
 
 `GeneralizedDirichlet`, `DirichletTree` and `PolyaTree` stay conjugate, with more
 freedom in how bins co-vary:

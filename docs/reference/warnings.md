@@ -144,6 +144,10 @@ result may be biased.
   - `likelihoods from samples carry Monte Carlo variance sum_i V_i = <x> > 1 at the fitted population`:
     the sample likelihoods are noisy enough to bias the fit. Draw more samples, widen
     the bins, or pass `floor=`.
+  - `the prior puts <x>% of the population in <n> bins that the data leave empty (data support below 0.1 objects)`:
+    the prior's pseudo-counts fill bins with no data, as a flat Dirichlet does on a sparse
+    grid. A small catalogue can trip it too: with 30 objects in 30 bins, half the posterior
+    comes from the prior. See [the bins guide](../guides/bins.md#check-the-binning).
   - `<n> bins have data support below <support_min> objects ...: their fractions are set by the prior`:
     raised only with `support_min=`. Merge sparse bins, or read their fractions as the
     prior's.
