@@ -296,7 +296,7 @@ A prior is a `PopulationPrior` that holds its arguments; `bind(bins)` returns th
 | `Dirichlet(alpha=1.0)` | scalar or `(K,)` | default prior; `Dirichlet.reference(K=None)` gives $\alpha=1/K$ (Berger, Bernardo & Sun 2015); `Dirichlet.from_counts(m, strength=1, base=1)` builds a reference-sample prior; `Dirichlet.from_base_measure(concentration=1, base="flat")` gives $\alpha_k$ = concentration × the normalised base-measure mass of bin $k$ (∝ $v_k$ for the flat base on linear bins), which keeps the prior consistent when bins are merged |
 | `GeneralizedDirichlet(a=1.0, b=None, order=None)` | `(K-1,)` Beta pairs, stick-breaking order = bin order or `order=` | Connor–Mosimann; allows positive correlations |
 | `DirichletTree(tree, alpha=1.0)` | nested partition plus one concentration or one array per internal node | Gibbs, EM and VB stay closed-form |
-| `PolyaTree(c=1.0, power=2.0, base="flat")` | balanced binary tree over an ordered 1-D grid | a split at level $m$ (root = 1) has Beta concentrations $c\,m^{\text{power}}\cdot2G_0(\text{child})/G_0(\text{parent})$, so the prior mean is the base measure $G_0$; multi-scale and conjugate |
+| `PolyaTree(c=1.0, power=1.0, base="flat")` | balanced binary tree over an ordered 1-D grid | a split at level $m$ (root = 1) has Beta concentrations $c\,m^{\text{power}}\cdot2G_0(\text{child})/G_0(\text{parent})$, so the prior mean is the base measure $G_0$; multi-scale and conjugate |
 
 Facts the implementation relies on, all verified numerically:
 - Dirichlet ⊂ GD ⊂ Dirichlet-tree. A finite Pólya tree is a binary Dirichlet-tree.

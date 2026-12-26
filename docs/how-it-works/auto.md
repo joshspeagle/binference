@@ -210,8 +210,8 @@ and true values are uniform within each bin. The other catalogues are:
 ```
 
 **Fits.** Each catalogue was fitted with the priors that apply to it, from the
-{glue:md}`priors` priors: {glue:md}`n_cells` combinations in all. Each engine ran at its
-defaults. The reference was NUTS with {glue:md}`ref_chains` chains of
+{glue:md}`priors` priors: {glue:md}`n_cells` combinations in all. The Pólya tree had
+`power=2`, its default at the time. Each engine ran at its defaults. The reference was NUTS with {glue:md}`ref_chains` chains of
 {glue:md}`ref_draws` draws after {glue:md}`ref_warmup` warm-up iterations. Errors are in
 reference standard deviations: the largest error of a bin's mean, and the ratio of each
 bin's standard deviation to the reference's.

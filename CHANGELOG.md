@@ -23,6 +23,12 @@ changes" section sets out.
 
 ### Changed
 
+- `PolyaTree`'s default `power` is 1, not 2 (#271). With errors about as wide as the bins,
+  the old default held neighbouring bins too close to each other, and its intervals were too
+  narrow where the population is steep: 90% intervals covered 83% of bins on average over 40
+  simulated problems with structure, against 96% now. The new intervals are about 60% wider
+  there, and `method="auto"` more often needs NUTS, which takes longer. Pass `power=2` for the
+  previous prior.
 - With the default `sparse=None`, every `from_*` constructor stores its likelihoods
   sparse when fewer than 10% of the entries are non-zero, as `from_samples` did. Before,
   `from_gaussian`, `from_density`, `from_log` and `from_binned` always stored them dense,
