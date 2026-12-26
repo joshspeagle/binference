@@ -61,11 +61,11 @@ class Auto(Engine):
     ----------
     model : PopulationModel
     target_ess : float
-        Smallest bulk ESS that Gibbs's run length aims for and that Laplace's
-        importance ESS must reach.
+        Smallest bulk ESS that a Gibbs run and Laplace's importance ESS must reach.
     max_gibbs_missing : float
-        Largest missing-information fraction for which Gibbs is chosen (0.98: an
-        integrated autocorrelation time of 99 iterations).
+        Largest missing-information fraction for which Gibbs is chosen. Its run length comes
+        from :meth:`PopulationModel.gibbs_autocorrelation_time
+        <binference.PopulationModel.gibbs_autocorrelation_time>`, which counts the prior too.
     max_nnz : float
         Above this many stored likelihood entries Laplace is kept even when its check
         fails, rather than running NUTS.
@@ -73,7 +73,7 @@ class Auto(Engine):
         Most draws per chain a Gibbs run may be extended to before it gives way to the
         next candidate.
     extend_target : float
-        An extension of a Gibbs run aims for this many times ``target_ess``.
+        A Gibbs run and its extensions aim for this many times ``target_ess``.
     extend_max_factor, extend_min_factor : float
         One extension of a Gibbs run adds at most and at least these many times the draws
         so far.
@@ -129,6 +129,7 @@ class Auto(Engine):
         self.engine_kwargs = engine_kwargs
         self._rng_arg = rng
         self._map: tuple[Any, float] | None = None  # the MAP and its missing information
+        self._tau = np.nan  # Gibbs's predicted autocorrelation time
         self._may_run = tuple(
             key
             for key, engine in _CANDIDATES
@@ -138,6 +139,12 @@ class Auto(Engine):
             raise self._none_takes_the_options()
         for key in self._may_run:  # made once now so that each checks its options (#174)
             self._make(key)
+
+    def _solve(self, space: str) -> tuple[PointEstimate, list]:
+        """The MAP in ``space`` and the warnings it raised, which are not shown."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", BinferenceWarning)
+            return MAP(self.model, space=space).run(), caught
 
     def _make(self, key: str) -> Engine:
         """The engine ``key`` with auto's options."""
@@ -177,19 +184,20 @@ class Auto(Engine):
                 out.append(("gibbs", "a joint model with a conjugate prior", None))
             else:
                 if self._map is None:
-                    with warnings.catch_warnings(record=True) as caught:
-                        warnings.simplefilter("always", BinferenceWarning)
-                        est = MAP(m).run()
+                    est, caught = self._solve("auto")
                     # kept as best only when it raised no warning (best would show them)
                     keep = est if not caught else None
                     self._map = keep, m.missing_information(est.value)  # component weights
+                    if self._map[1] <= self.max_gibbs_missing:
+                        # where the draws are, rather than on the edge of the simplex
+                        if est.info["space"] != "unconstrained":
+                            est, _ = self._solve("unconstrained")
+                        self._tau = m.gibbs_autocorrelation_time(est.value)
                 f = self._map[1]
                 if f <= self.max_gibbs_missing:
                     chains = kw.get("n_chains", _options(Gibbs)["n_chains"].default)
-                    n = max(
-                        _default_draws(Gibbs),
-                        ceil(self.target_ess * (1 + f) / (1 - f) / chains),
-                    )
+                    aim = self.extend_target * self.target_ess
+                    n = max(_default_draws(Gibbs), ceil(aim * self._tau / chains))
                     if n <= self.max_gibbs_draws:
                         n = n if n_samples is None else max(n, n_samples)
                         out.append(("gibbs", f"conjugate prior, missing information {f:.2f}", n))

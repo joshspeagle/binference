@@ -118,13 +118,24 @@ EM steps. With `store_labels=True` it keeps joint draws of the labels.
 ### Mixing and missing information
 
 Gibbs is exact, but its successive draws are correlated. The correlation grows with the
-[missing information](point-estimates.md#missing-information) $f$. In the slowest
-direction the lag-one autocorrelation is about $f$, so the integrated
-{term}`autocorrelation time` is about
+[missing information](point-estimates.md#missing-information) $f$. A draw of the
+population depends on the labels and on the prior's concentrations, which act as objects
+whose bins are known. Write $f_{\rm G}$ for the missing information with those objects
+counted. It is the lag-one autocorrelation of the slowest direction. Under a Dirichlet
+prior with total concentration $A$, $f_{\rm G}$ and the integrated
+{term}`autocorrelation time` are about
 
 $$
-\tau_{\rm int}\approx\frac{1+f}{1-f}.
+f_{\rm G}\approx f\,\frac{N}{N+A},\qquad \tau_{\rm int}\approx\frac{1+f_{\rm G}}{1-f_{\rm G}}.
 $$
+
+Likelihoods that say nothing about the bins have $f=1$, and there $\tau_{\rm int}$ is
+exactly $1+2N/A$. For the other conjugate priors the concentrations enter
+$I_c$ and $I_{\rm obs}$ in the same way.
+{meth}`~binference.PopulationModel.gibbs_autocorrelation_time` computes $\tau_{\rm int}$.
+It describes small moves around one point, best inside the simplex, such as the posterior
+mean. A posterior
+far from Gaussian can mix several times more slowly, as with concentrations far below one.
 
 $f$ rises towards one as the likelihoods widen compared with the bins (explainer
 {ref}`explainer-v14`).
@@ -135,13 +146,13 @@ catalogues of 500 objects in ten bins on $[0, 3]$, half of them from two peaks a
 uniform, one mock for each width. $f$ is taken at the mock's true population, which
 occupies every bin; the dot marks the chosen width. Bottom: 400 iterations of a Gibbs
 sampler (data augmentation under the default Dirichlet prior) started at that population,
-for the bin whose trace has the largest lag-one autocorrelation. The readout gives $f$, the
-predicted $\tau_{\rm int}\approx(1+f)/(1-f)$ and the trace's lag-one autocorrelation. $f$
+for the bin whose trace has the largest lag-one autocorrelation. The readout gives $f$, $f_{\rm G}$,
+the predicted $\tau_{\rm int}$ and the trace's lag-one autocorrelation. $f_{\rm G}$
 predicts the slowest direction; a single bin mixes somewhat faster.
 ```
 
 The figure below shows longer runs, up to likelihoods one bin wide, on a different
-mock: 1,000 objects in ten bins on $[0,1]$, with $f$ at the most probable population. Its
+mock: 1,000 objects in ten bins on $[0,1]$. Its
 numbers therefore differ from those of explainer {ref}`explainer-v14` at the same widths.
 
 ```{code-cell} python
@@ -158,8 +169,8 @@ mystnb:
       Gibbs traces of the slowest-mixing bin are shown for likelihoods 0.1, 0.3, and 1
       bin widths wide on 1,000 mock objects in ten bins on $[0,1]$ (first 400 of 4,000
       iterations of one chain). Each label gives the
-      predicted autocorrelation time $(1+f)/(1-f)$, with $f$ at the most probable
-      population, and the time measured on all 4,000 iterations. The prediction
+      predicted autocorrelation time, at the most probable population in unconstrained
+      coordinates, and the time measured on all 4,000 iterations. The prediction
       approximately predicts the slowest direction, not any one bin. A run of about 20
       autocorrelation times, as at 1 bin width, underestimates the measured time.
     name: fig-gibbs-traces
@@ -184,7 +195,10 @@ models = {
     w: PopulationModel(binference.simulate.mock_1d(N, bins, density=rho, noise=w / K, rng=1).likelihoods)
     for w in marked
 }
-fm = {w: m.missing_information(MAP(m).run().rho) for w, m in models.items()}
+predicted = {
+    w: m.gibbs_autocorrelation_time(MAP(m, space="unconstrained").run().rho)
+    for w, m in models.items()
+}
 
 fig, axes = plt.subplots(3, 1, sharex=True)
 fig.set_figheight(6.0)
@@ -197,7 +211,7 @@ for ax, w in zip(axes, marked):
     ax.plot(chain[:400, k], color="C0", lw=1.2)
     ax.set_title(
         f"{w:g} bin{'s' if w != 1 else ''}: " + r"$\tau_{\rm int}$"
-        + f" predicted {(1 + fm[w]) / (1 - fm[w]):.0f}, "
+        + f" predicted {predicted[w]:.0f}, "
         f"measured {taus[k]:.0f}",
         loc="left", color=INK2,
     )

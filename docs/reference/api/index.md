@@ -234,7 +234,9 @@ What a fit returns: posterior draws or a point estimate, and their summary table
 Checks of a single fit: convergence of draws and importance sampling for
 approximations. The optimality of a point estimate,
 {meth}`~binference.PopulationModel.kkt_gap`, and the missing information,
-{meth}`~binference.PopulationModel.missing_information`, are methods of the model.
+{meth}`~binference.PopulationModel.missing_information`, are methods of the model. So is
+the {meth}`autocorrelation time it predicts for Gibbs
+<binference.PopulationModel.gibbs_autocorrelation_time>`.
 
 ```{eval-rst}
 .. currentmodule:: binference.diagnostics

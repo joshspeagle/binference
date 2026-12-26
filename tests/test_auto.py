@@ -47,15 +47,19 @@ def test_auto_is_the_default_and_records_its_choice():
     assert "diagnostics" in res._cache
 
 
-def test_gibbs_runs_long_enough_for_the_target_ess():
-    lk = _lk(0.6)
-    model = binference.PopulationModel(lk)
+@pytest.mark.parametrize(("alpha", "width", "target"), [(1.0, 0.6, 300), (5.0, 0.5, 1000)])
+def test_gibbs_runs_as_long_as_the_target_ess_needs(alpha, width, target):
+    model = binference.PopulationModel(_lk(width), P.Dirichlet(alpha))
     f = model.missing_information(binference.infer(model, method="map").rho)
     assert 0.9 < f <= 0.98  # where the default 1000 draws fall short
-    res = binference.infer(lk, rng=0, n_chains=2, target_ess=300)
-    expected = int(np.ceil(300 * (1 + f) / (1 - f) / 2))
-    assert res.chains.shape[:2] == (2, expected)
-    assert res.diagnostics["ess_bulk"].min() > 300 / 2
+    # 1.2: a margin, since a run that stores labels is never extended
+    mode = binference.infer(model, method="map", space="unconstrained").rho
+    n = int(np.ceil(1.2 * target * model.gibbs_autocorrelation_time(mode) / 2))
+    assert inf.Auto(model, n_chains=2, target_ess=target).candidates()[0][2] == n
+    res = binference.infer(model, rng=0, n_chains=2, target_ess=target)
+    assert res.diagnostics["ess_bulk"].min() >= target
+    if alpha == 5.0:  # leaving the prior out of the prediction overshoots more than threefold
+        assert res.diagnostics["ess_bulk"].min() < 2 * target
 
 
 def test_broad_likelihoods_leave_gibbs_and_a_failed_laplace_check_goes_to_nuts(short_nuts):

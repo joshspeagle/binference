@@ -21,8 +21,17 @@ changes" section sets out.
   `Likelihoods.from_gaussian`, so large mocks on fine grids can store their likelihoods
   sparse (#269).
 
+- `PopulationModel.gibbs_autocorrelation_time` predicts how slowly Gibbs mixes from the
+  missing information and the prior's concentrations (#272).
+
 ### Changed
 
+- Under `method="auto"`, the length of Gibbs's first run counts the prior's concentrations as
+  well as the data, and aims 20% above `target_ess` (#272). It is shorter where the prior is
+  not negligible, e.g. 1,000 draws per chain in place of 2,810 for 300 objects in 30 bins
+  under `Dirichlet(5.0)`. Seeded results of those fits change. A run that falls short of
+  `target_ess` is still extended. `check()`'s hint after a Gibbs run gives the time predicted
+  in the same way.
 - With the default `sparse=None`, every `from_*` constructor stores its likelihoods
   sparse when fewer than 10% of the entries are non-zero, as `from_samples` did. Before,
   `from_gaussian`, `from_density`, `from_log` and `from_binned` always stored them dense,
