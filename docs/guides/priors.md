@@ -128,6 +128,9 @@ print(binference.infer(lk, gp, method="map").rho[:3].round(4))
   gp_fixed = priors.LogisticGP(amplitude=1.5, length_scale=priors.LogNormal(np.log(0.5), 0.5))
   rw_tight = priors.LogisticRandomWalk(order=2, scale=priors.HalfNormal(0.3))
   ```
+- **Prior draws of the random walk** span several decades in density, more than those of the
+  other priors, because its trend is left almost free and its curvature is inferred. For
+  flatter draws pass a smaller `trend_scale`, or a `scale` suited to your number of bins.
 - **A reference population.** With `reference` its fraction in each bin,
   `mean=np.log(reference)` centres the prior on it.
 

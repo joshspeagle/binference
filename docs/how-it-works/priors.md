@@ -135,7 +135,17 @@ unchanged, so the constant mode is dropped wherever the basis contains it.
     precisions. Its unpenalised modes are the products of the per-axis ones, so for
     $r=2$ in two dimensions the surface $u_1u_2$ is not penalised either.
   - The unpenalised polynomials are polynomials in $x$, so a trend linear in $u$ is free
-    for $r=2$. The natural size of $\tau$ depends on the number of bins per axis.
+    for $r=2$.
+  - Differences add up along the axis: at a fixed $\tau$ the spread of $\eta$ around its
+    trend grows as $K^{r-1/2}$ in one dimension. {cite:t}`riebler2016` note that a fixed
+    hyperprior then smooths by a different amount on each grid, and scale such priors by the
+    geometric mean of their marginal variances. The default hyperprior does the same. $\tau$
+    is half-normal of size $\min(1,\,4/\sigma_{\rm ref})$, where $\sigma_{\rm ref}$ is the
+    geometric mean over the bins of the penalised part's standard deviation at $\tau=1$. The
+    spread around the trend is then half-normal of size 4 on any number of bins above about
+    20 for $r=2$. Prior draws in one dimension then span a median of about six decades in
+    density for $r=2$. The free linear trend alone spans about three; `trend_scale=1` cuts
+    that to about one.
 - **`LogisticGP(kernel)`** is a Hilbert-space reduced-rank Gaussian process
   {cite:p}`solin2020,riutortmayol2023`.
   - Let an axis have half-range $\Delta$ and centre $\bar u$ in the measure coordinate.

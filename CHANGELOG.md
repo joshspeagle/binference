@@ -26,6 +26,12 @@ changes" section sets out.
 
 ### Changed
 
+- `LogisticRandomWalk`'s default hyperprior on `scale` narrows with the number of bins
+  (#273). `HalfNormal(1.0)` let the spread of the log-density grow without limit on finer
+  grids: a median prior draw spanned 8 decades in density on 30 bins and 38 on 100. It now
+  spans 6 on both. In one dimension 20 bins or fewer keep the old prior for `order=2`, and a
+  `scale` you pass is used as before. `LogisticRandomWalk(scale=HalfNormal(1.0))` restores
+  the previous default.
 - Under `method="auto"`, the length of Gibbs's first run counts the prior's concentrations as
   well as the data, and aims 20% above `target_ess` (#272). It is shorter where the prior is
   not negligible, e.g. 1,000 draws per chain in place of 2,810 for 300 objects in 30 bins

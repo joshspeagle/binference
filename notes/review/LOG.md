@@ -593,6 +593,8 @@ Append-only. One entry per working session (or per step within a long session).
 
 ## 2026-12-26
 
+- #273: `LogisticRandomWalk`'s default prior on `scale` narrows with the number of bins
+  (DECISIONS #163).
 - #272: the run length `auto` gives Gibbs counts the prior's concentrations
   (DECISIONS #162).
 - #271: `PolyaTree`'s default `power` is 1. With 2, intervals were too narrow where the
