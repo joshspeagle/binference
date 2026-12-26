@@ -65,6 +65,8 @@ print(lk_d.N)
 - **Everything else** uses adaptive quadrature. Each bin is halved along every axis
   until the error estimate is below `tol`, relative to the object's largest bin
   average (its largest bin mass for posteriors). At most `max_depth` halvings are made.
+  A cell more than twice as wide as a neighbour that matters at `tol` is also halved, so a
+  narrow peak near a bin edge is found on both sides.
 
 If some bins do not reach `tol`, binference raises an `InputWarning`
 ([warnings](../../reference/warnings.md#inputwarning)). If that happens, raise

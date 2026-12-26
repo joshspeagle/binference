@@ -30,6 +30,31 @@ def test_a_peak_read_per_row_keeps_its_mass_to_tol():
     np.testing.assert_allclose(mass[:, 0], 1.0, atol=1e-3)
 
 
+# the peak is past an edge, a split of one bin, or the edge between a thin and a wide bin
+@pytest.mark.parametrize("edges", [[0.0, 1.0, 2.0], [0.0, 2.0], [0.0, 0.98, 1.0, 5.0]])
+def test_a_narrow_peak_just_past_a_face_keeps_its_mass(edges):
+    for mu in 1 + 0.01 * np.linspace(-4, 4, 17):
+
+        def logf(z, mu=mu):  # and a row that is zero everywhere
+            return np.stack([norm.logpdf(z, mu, 0.01), np.full(z.shape, -np.inf)])
+
+        mean = np.exp(bin_log_average(logf, Bins(edges), coordinate="z"))[0]
+        exact = np.diff(norm.cdf(edges, mu, 0.01))
+        np.testing.assert_allclose(mean * np.diff(edges), exact, atol=1e-3)
+
+
+def test_a_narrow_peak_just_past_a_corner_of_a_grid_keeps_its_mass():
+    edges = np.array([0.0, 1.0, 2.0])
+    mu, sigma = np.array([[1.015, 1.4], [0.98, 1.02], [1.3, 0.985]]), 0.01
+
+    def logf(z, row):
+        return norm.logpdf(z, mu[row, None], sigma).sum(axis=-1)
+
+    mass = np.exp(bin_log_average(logf, Bins.grid(edges, edges), rows=3))
+    x, y = np.moveaxis(np.diff(norm.cdf(edges, mu[..., None], sigma), axis=-1), 1, 0)
+    np.testing.assert_allclose(mass, (x[:, :, None] * y[:, None]).reshape(3, 4), atol=1e-3)
+
+
 def test_an_overshooting_coarse_read_does_not_loosen_the_other_bins():
     # bin 0's first reading of the peak is about 11 times its mass; a reference that kept
     # it would accept bin 1's error at 11 times tol
@@ -40,9 +65,10 @@ def test_an_overshooting_coarse_read_does_not_loosen_the_other_bins():
     np.testing.assert_allclose(mass, 1.0, atol=2e-3)
 
 
-def test_a_peak_too_narrow_for_max_depth_warns():
+@pytest.mark.parametrize("edges", [[0.0, 1.0], [0.4999, 0.5, 2.0, 3.0]])  # and beside a thin bin
+def test_a_peak_too_narrow_for_max_depth_warns(edges):
     with pytest.warns(InputWarning, match="did not reach"):
-        bin_log_average(_gaussian(1e-7), Bins.linear(0, 1, 1))
+        bin_log_average(_gaussian(1e-7), Bins(edges))
 
 
 def _spike_on(background):

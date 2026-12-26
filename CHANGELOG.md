@@ -60,6 +60,9 @@ changes" section sets out.
 - `Likelihoods.from_gaussian` meets `tol` on log and other non-linear bins when `sigma` is
   much smaller than a bin, or warns where `max_depth` is too small. Objects near a bin edge
   could lose their share in the neighbouring bin (#284).
+- `Likelihoods.from_density`, `Density` priors given as functions and selection averages keep
+  the mass of a peak much narrower than a bin on both sides of a bin edge. One side could be
+  missed without a warning (#286).
 
 ## [0.3.0] - 2026-11-27
 

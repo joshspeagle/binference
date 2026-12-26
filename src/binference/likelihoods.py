@@ -1466,10 +1466,9 @@ class Likelihoods:
         Other integrals use adaptive quadrature: each bin is refined until the
         estimated error is below ``tol``, splitting cells at most ``max_depth`` times;
         ``n_sub`` instead fixes ``n_sub`` Gauss-Legendre points per bin and axis. A
-        jump in the outer 4.7% of a cell, or a peak narrower than the spacing of the
-        points, can fall between them and be missed without a warning: pass
-        ``bounded=True`` for a bounded density, such as a box, or put bin edges at the
-        jumps.
+        jump in the outer 4.7% of a cell, or a narrow peak that neither a point nor a
+        neighbouring cell reads, can be missed without a warning: pass ``bounded=True``
+        for a bounded density, such as a box, or put bin edges at the jumps.
         Distributions with a ``cdf`` on 1-D bins give exact bin masses, for posteriors
         and for likelihoods on bins linear in z, and the fraction of each one's mass
         outside the active bins is recorded in ``meta["outside_fraction"]`` (see
