@@ -200,11 +200,8 @@ def _correlated_gaussian(mu, C, bins, tol, max_depth) -> tuple[np.ndarray, np.nd
     log_norm = -np.log(np.diagonal(chol, axis1=1, axis2=2)).sum(axis=1)
     log_norm -= 0.5 * bins.ndim * np.log(2 * np.pi)
     logf = partial(_log_mvn_rows, mu=mu, inv_chol=inv_chol, log_norm=log_norm)
-    # a strongly correlated Gaussian is a ridge narrower than the bins that both
-    # quadrature rules can miss alike; cells that may hold mass are split until they
-    # are no wider than twice the narrowest principal standard deviation
     lam, vec = np.linalg.eigh(C)
-    split = partial(_ridge_split, mu=mu, vec=vec, sd=np.sqrt(lam), floor=np.log(tol) * 2)
+    split = partial(_narrow_split, mu=mu, vec=vec, sd=np.sqrt(lam), tol=tol)
     quad = {"rows": mu.shape[0], "tol": tol, "max_depth": max_depth, "must_split": split}
     log_avg = bin_log_average(logf, bins, **quad)
     if all(m == Measure.linear() for m in bins.measures):
@@ -214,10 +211,12 @@ def _correlated_gaussian(mu, C, bins, tol, max_depth) -> tuple[np.ndarray, np.nd
     return log_avg, log_z + np.log(bins.volumes)
 
 
-def _ridge_split(z_lo, z_hi, r, mu, vec, sd, floor) -> np.ndarray:
-    # cells wider than 2 narrowest principal sds that may hold more mass than exp(floor).
-    # The cell's mass is at most the probability that the Gaussian's projection on each
-    # principal axis falls in the cell's projected interval, which the 1-D CDF gives exactly.
+def _narrow_split(z_lo, z_hi, r, mu, vec, sd, tol) -> np.ndarray:
+    # must_split for Gaussians with principal axes vec and sds sd (ascending). Every
+    # quadrature rule can miss a Gaussian narrower than the cell, so a cell wider than twice
+    # the narrowest sd is split if it may hold more mass than tol^2. The cell's mass is at
+    # most the probability that the Gaussian's projection on each principal axis falls in
+    # the cell's projected interval, which the 1-D CDF gives exactly.
     V, s = vec[r], sd[r]  # (P, d, d) eigenvectors in columns, (P, d) principal sds
     centre = np.einsum("pdk,pd->pk", V, 0.5 * (z_lo + z_hi) - mu[r]) / s
     half = np.einsum("pdk,pd->pk", np.abs(V), 0.5 * (z_hi - z_lo)) / s
@@ -225,7 +224,7 @@ def _ridge_split(z_lo, z_hi, r, mu, vec, sd, floor) -> np.ndarray:
     with np.errstate(divide="ignore"):
         log_bound = np.log(special.ndtr(-near) - special.ndtr(-far) + (near == 0) * 0.5)
     wide = (z_hi - z_lo).max(axis=1) > 2 * s[:, 0]
-    return wide & (log_bound.min(axis=1) > floor)
+    return wide & (log_bound.min(axis=1) > 2 * np.log(tol))
 
 
 def _log_mvn_rows(z, r, mu, inv_chol, log_norm) -> np.ndarray:
@@ -1395,6 +1394,13 @@ class Likelihoods:
                         rows=mu_d.size,
                         tol=tol,
                         max_depth=max_depth,
+                        must_split=partial(
+                            _narrow_split,
+                            mu=mu_d[:, None],
+                            vec=np.ones((mu_d.size, 1, 1)),
+                            sd=sig_d[:, None],
+                            tol=tol,
+                        ),
                     )
                 if factors is not None:
                     top = np.max(avg, axis=1, keepdims=True)

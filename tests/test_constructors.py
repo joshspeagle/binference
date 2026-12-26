@@ -190,6 +190,22 @@ def test_refining_rows_in_blocks_gives_the_same_averages(monkeypatch):
     np.testing.assert_allclose(blocked, whole, rtol=1e-12)
 
 
+def test_a_gaussian_much_narrower_than_a_log_bin_is_shared_across_an_edge():
+    bins = Bins.log(1.0, 100.0, 20)
+    lo, edge, hi = bins.edges[0][9:12]
+    sigma = 0.01 * (hi - edge)
+    mu = edge + sigma * np.linspace(-3, 3, 13)
+
+    def average(m, a, b):  # over log z, up to a factor common to both bins
+        a, b = max(a, m - 10 * sigma), min(b, m + 10 * sigma)
+        return integrate.quad(lambda z: stats.norm.pdf(z, m, sigma) / z, a, b)[0]
+
+    exact = np.array([[average(m, lo, edge), average(m, edge, hi)] for m in mu])
+    exact /= exact.max(axis=1, keepdims=True)
+    L = Likelihoods.from_gaussian(mu, bins, sigma).toarray()
+    np.testing.assert_allclose(L[:, 9:11], exact, atol=1e-3)  # the default tol
+
+
 def test_the_outside_warning_points_at_the_caller():
     with pytest.warns(InputWarning, match="outside the bins") as record:
         Likelihoods.from_gaussian([0.5, 50.0], Bins.linear(0, 1, 5), [0.1, 0.1])
