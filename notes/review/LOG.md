@@ -590,3 +590,8 @@ Append-only. One entry per working session (or per step within a long session).
 - #284 (PR #285) merged.
 - #286: the same error fixed in the other callers of the adaptive quadrature: `from_density`,
   `Density` masses and selection averages (DECISIONS #160).
+
+## 2026-12-26
+
+- #272: the run length `auto` gives Gibbs counts the prior's concentrations
+  (DECISIONS #162).

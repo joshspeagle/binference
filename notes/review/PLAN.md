@@ -49,6 +49,7 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | #282 | `binning_bias` keeps the likelihoods' storage options | done (DECISIONS #158) |
 | #284 | `from_gaussian` accurate for objects much narrower than a log bin | done (DECISIONS #159) |
 | #286 | Narrow peaks kept across bin edges in every adaptive bin average | done (DECISIONS #160) |
+| #272 | Gibbs's run length counts the prior | done (DECISIONS #162) |
 
 ## Deferred ideas
 
