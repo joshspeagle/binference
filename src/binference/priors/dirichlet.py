@@ -642,11 +642,11 @@ class _TreePrior(PopulationPrior):
         PolyaTree: prior, on 4 bins
         root: bins 0–3
         ├── α=1  share 0.50  mass 0.500  bins 0–1
-        │   ├── α=4  share 0.50  mass 0.250  bin 0 [0, 0.25)
-        │   └── α=4  share 0.50  mass 0.250  bin 1 [0.25, 0.5)
+        │   ├── α=2  share 0.50  mass 0.250  bin 0 [0, 0.25)
+        │   └── α=2  share 0.50  mass 0.250  bin 1 [0.25, 0.5)
         └── α=1  share 0.50  mass 0.500  bins 2–3
-            ├── α=4  share 0.50  mass 0.250  bin 2 [0.5, 0.75)
-            └── α=4  share 0.50  mass 0.250  bin 3 [0.75, 1)
+            ├── α=2  share 0.50  mass 0.250  bin 2 [0.5, 0.75)
+            └── α=2  share 0.50  mass 0.250  bin 3 [0.75, 1)
         """
         return _describe(self, bins, self._structure(bins), counts, self._names)
 
@@ -897,15 +897,20 @@ class PolyaTree(_TreePrior):
     (root = 1) has Beta concentrations
     :math:`c_{\rm PT}\,h^{p_{\rm PT}}\cdot 2 G_0(\text{child})/G_0(\text{parent})`, so the prior
     mean is the base measure :math:`G_0` and fluctuations shrink at finer
-    scales (``power=2`` gives absolutely continuous limits; Lavine 1992). A
-    conjugate, multi-scale alternative to smoothness priors.
+    scales. A conjugate, multi-scale alternative to smoothness priors.
+
+    ``power=2`` is the usual choice in the literature, because any value above 1 gives a
+    density in the limit of ever finer bins (Lavine 1992). On a fixed grid it holds
+    neighbouring bins close together, which makes intervals too narrow where the population
+    is steep and the errors are as wide as the bins. The default of 1 avoids that.
 
     Parameters
     ----------
     c : float
         Overall concentration :math:`c_{\rm PT}` (larger = closer to the base measure).
     power : float
-        Growth exponent :math:`p_{\rm PT}` of concentration with depth :math:`h`.
+        Growth exponent :math:`p_{\rm PT}` of concentration with depth :math:`h`: larger
+        values give smoother populations.
     base : Density, "flat", callable or array_like (K,)
         Base measure, read by :meth:`Density.coerce <binference.Density.coerce>`
         (an array is masses per bin). The default is flat in the measure
@@ -917,7 +922,7 @@ class PolyaTree(_TreePrior):
     def __init__(
         self,
         c: float = 1.0,
-        power: float = 2.0,
+        power: float = 1.0,
         base: Any = "flat",
     ) -> None:
         check_positive(c, "c")

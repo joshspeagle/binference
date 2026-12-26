@@ -165,7 +165,7 @@ ALL = {
     **SMOOTH,
     "dirichlet0.1": lambda: P.Dirichlet(0.1),
     "gp": lambda: P.LogisticGP(),
-    "polyatree": lambda: P.PolyaTree(),
+    "polyatree": lambda: P.PolyaTree(power=2.0),  # the default when the matrix was run
 }
 DETECT = 1.0 - 0.6 * np.linspace(0.0, 1.0, 20)  # detection falling from 1 to 0.4
 
