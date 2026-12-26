@@ -422,6 +422,11 @@ class _BoundLogisticNormal(_BoundLogistic):
 # ----------------------------------------------------------------------------
 # LogisticRandomWalk
 # ----------------------------------------------------------------------------
+#: Size of the half-normal prior on the standard deviation of the log-fractions around their
+#: trend that the default ``scale`` of :class:`LogisticRandomWalk` keeps to on many bins.
+_DEFAULT_SPREAD = 4.0
+
+
 class LogisticRandomWalk(PopulationPrior):
     r"""Random-walk (intrinsic GMRF) smoothness prior on log-fractions over a grid.
 
@@ -437,16 +442,22 @@ class LogisticRandomWalk(PopulationPrior):
 
     Differences are taken at the bin centres in the measure coordinate :math:`u`, in units
     of their mean spacing along each axis. On bins of equal width they are the differences
-    between adjacent bins. On unequal bins a step over a wider gap may be larger. The
-    natural size of ``scale`` depends on the number of bins per axis.
+    between adjacent bins. On unequal bins a step over a wider gap may be larger.
+
+    The same ``scale`` allows far larger swings on more bins, since the differences add up:
+    in one dimension the spread of :math:`\eta` grows as ``K ** (order - 0.5)``. The default
+    therefore depends on the bins, and a fixed ``scale`` or your own hyperprior should too.
 
     Parameters
     ----------
     order : {1, 2, 3}
         Order of the differences.
-    scale : Hyperprior or float
-        Standard deviation of the differences; inferred with a
-        ``HalfNormal(1.0)`` prior by default.
+    scale : Hyperprior or float, optional
+        Standard deviation of the differences. By default it is inferred, with a
+        ``HalfNormal(1.0)`` prior on few bins. On more bins (above about 20 for ``order=2`` in
+        one dimension) the half-normal is narrower: the standard deviation of :math:`\eta`
+        around its unpenalised trend, a geometric mean over the bins, is then
+        ``HalfNormal(4.0)`` on any number of bins.
     mean : array_like (K,), optional
         Mean of the log-fractions, e.g. ``log(reference)`` to shrink toward
         reference fractions. Defaults to a density flat in the measure
@@ -470,7 +481,7 @@ class LogisticRandomWalk(PopulationPrior):
             raise ValueError("order must be 1, 2 or 3.")
         check_positive(trend_scale, "trend_scale")
         self.order = int(order)
-        self.scale = as_hyperprior(HalfNormal(1.0) if scale is None else scale, "scale")
+        self.scale = None if scale is None else as_hyperprior(scale, "scale")
         self.mean = _check_mean(mean)
         self.trend_scale = float(trend_scale)
 
@@ -485,6 +496,13 @@ class LogisticRandomWalk(PopulationPrior):
             nd[: self.order] = True
             eig = (eig[:, None] + eig_d[None, :]).ravel()
             null = (null[:, None] & nd[None, :]).ravel()
+        scale = self.scale
+        if scale is None:
+            # the variance of eta in each bin at scale 1, over the penalised modes
+            var = _KronBasis([U**2 for _, U in per_axis]).matvec(
+                np.where(null, 0.0, 1.0 / np.where(null, 1.0, eig))
+            )
+            scale = HalfNormal(min(1.0, _DEFAULT_SPREAD * np.exp(-0.5 * np.mean(np.log(var)))))
         # drop the global constant mode (index 0: product of constants)
         active = np.arange(1, basis.J)
         mu = _resolve_mean(self.mean, bins)
@@ -494,7 +512,7 @@ class LogisticRandomWalk(PopulationPrior):
             basis,
             active,
             mu,
-            [("scale", self.scale)],
+            [("scale", scale)],
             eig[active],
             null[active],
             # the modes have unit norm, so a root-mean-square size of 1/sqrt(K) (audit P-6)

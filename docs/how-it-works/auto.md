@@ -28,9 +28,12 @@ check. Engine options passed to `infer` rule out the engines that do not take th
      first, with {class}`~binference.engines.MAP`.
 
    In the second case Gibbs runs
-   $\lceil n_{\rm ESS}\,(1+f)/(1-f)/n_{\rm chains}\rceil$ draws per chain, and at least
-   its usual length. Here $n_{\rm ESS}$ is `target_ess`, the smallest bulk {term}`ESS`
-   the run aims for. If that would exceed `max_gibbs_draws` per chain, auto skips Gibbs.
+   $\lceil n_{\rm ESS}\,\tau_{\rm int}/n_{\rm chains}\rceil$ draws per chain, and at least
+   its usual length. Here $\tau_{\rm int}$ is its predicted
+   [autocorrelation time](engines.md#mixing-and-missing-information), which depends on the
+   prior as well as the data, and $n_{\rm ESS}$ is the smallest bulk {term}`ESS` the run
+   aims for, a little above `target_ess`. If that would exceed `max_gibbs_draws` per
+   chain, auto skips Gibbs.
 2. **Laplace, if its importance check passes.** Auto keeps the importance-corrected
    Laplace result when its {term}`Pareto k-hat` passes and its importance ESS reaches
    `target_ess`. A first pass with fewer proposals stops the trial early when it
@@ -40,17 +43,18 @@ check. Engine options passed to `infer` rule out the engines that do not take th
 
 Auto extends a Gibbs run until every bulk ESS reaches `target_ess`
 and the run passes the $\hat R$ and ESS limits of
-{meth}`~binference.PopulationResult.check`. Each extension aims a little above
-`target_ess` and is bounded in size
+{meth}`~binference.PopulationResult.check`. Each extension also aims a little above
+`target_ess`, and is bounded in size
 ({class}`Auto's arguments <binference.inference.Auto>`). If the extensions would
 need more than `max_gibbs_draws` draws per chain, auto discards the run and tries the
 next engine. This catches a jointly inferred selection or response that mixes much more
-slowly than $f$ predicts. Gibbs may be the last candidate, because no other engine
+slowly than predicted. Gibbs may be the last candidate, because no other engine
 takes the options given. Auto then keeps it even if it did not mix, and the reason says
 so.
 An explicit `n_samples` is a minimum: the first run is at least that long, and it is
 extended like any other, so a run that does not mix gives way all the same. A run that
-stores labels (`store_labels`) is never extended, and keeps the length it was given.
+stores labels (`store_labels`) is never extended and keeps the length it was given, so its
+ESS can end below `target_ess`.
 
 Auto keeps Laplace even when its check fails in two cases. One is likelihoods with more
 than `max_nnz` stored entries. The other is options that no later engine takes. Such a
@@ -210,8 +214,9 @@ and true values are uniform within each bin. The other catalogues are:
 ```
 
 **Fits.** Each catalogue was fitted with the priors that apply to it, from the
-{glue:md}`priors` priors: {glue:md}`n_cells` combinations in all. Each engine ran at its
-defaults. The reference was NUTS with {glue:md}`ref_chains` chains of
+{glue:md}`priors` priors: {glue:md}`n_cells` combinations in all. The Pólya tree had
+`power=2` and the random walk `scale=HalfNormal(1)`, their defaults at the time. Each
+engine ran at its defaults. The reference was NUTS with {glue:md}`ref_chains` chains of
 {glue:md}`ref_draws` draws after {glue:md}`ref_warmup` warm-up iterations. Errors are in
 reference standard deviations: the largest error of a bin's mean, and the ratio of each
 bin's standard deviation to the reference's.
@@ -239,7 +244,7 @@ What the table shows:
 - Above that threshold (from $f=$ {glue:md}`g_high_f`), Gibbs beat NUTS in only
   {glue:md}`g_high_wins` of {glue:md}`g_high_n` combinations. It reached
   {glue:md}`g_high_g` ESS per second, against {glue:md}`g_high_nuts`. The benchmark
-  ran Gibbs at its default length. Below the threshold, auto's run length from $f$ is
+  ran Gibbs at its default length. Below the threshold, auto's run length is
   designed to make up for the autocorrelation; the benchmark did not measure it.
 - **Laplace** passed its check only with the {glue:md}`lap_priors` prior. There it
   agreed with the reference to {glue:md}`lap_err` standard deviations, in

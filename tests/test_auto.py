@@ -47,15 +47,19 @@ def test_auto_is_the_default_and_records_its_choice():
     assert "diagnostics" in res._cache
 
 
-def test_gibbs_runs_long_enough_for_the_target_ess():
-    lk = _lk(0.6)
-    model = binference.PopulationModel(lk)
+@pytest.mark.parametrize(("alpha", "width", "target"), [(1.0, 0.6, 300), (5.0, 0.5, 1000)])
+def test_gibbs_runs_as_long_as_the_target_ess_needs(alpha, width, target):
+    model = binference.PopulationModel(_lk(width), P.Dirichlet(alpha))
     f = model.missing_information(binference.infer(model, method="map").rho)
     assert 0.9 < f <= 0.98  # where the default 1000 draws fall short
-    res = binference.infer(lk, rng=0, n_chains=2, target_ess=300)
-    expected = int(np.ceil(300 * (1 + f) / (1 - f) / 2))
-    assert res.chains.shape[:2] == (2, expected)
-    assert res.diagnostics["ess_bulk"].min() > 300 / 2
+    # 1.2: a margin, since a run that stores labels is never extended
+    mode = binference.infer(model, method="map", space="unconstrained").rho
+    n = int(np.ceil(1.2 * target * model.gibbs_autocorrelation_time(mode) / 2))
+    assert inf.Auto(model, n_chains=2, target_ess=target).candidates()[0][2] == n
+    res = binference.infer(model, rng=0, n_chains=2, target_ess=target)
+    assert res.diagnostics["ess_bulk"].min() >= target
+    if alpha == 5.0:  # leaving the prior out of the prediction overshoots more than threefold
+        assert res.diagnostics["ess_bulk"].min() < 2 * target
 
 
 def test_broad_likelihoods_leave_gibbs_and_a_failed_laplace_check_goes_to_nuts(short_nuts):
@@ -80,7 +84,7 @@ def test_the_reason_names_the_rule_that_left_gibbs_out(short_nuts):
 
 
 def test_laplace_is_kept_when_its_importance_check_passes():
-    res = binference.infer(_lk(1.0, n=1000, K=20), P.PolyaTree(), rng=0)
+    res = binference.infer(_lk(1.0, n=1000, K=20), P.PolyaTree(power=2.0), rng=0)
     assert res.method == "laplace" and not res.approximate
     assert res.info["ess_importance"] >= 400
 
@@ -91,7 +95,7 @@ def test_laplace_kept_without_passing_its_check_is_flagged_approximate():
     for kw in ({"max_nnz": 1}, {"df": 4}):
         # k-hat passes (PolyaTree), but no importance ESS reaches 1e9: auto flags and warns
         with pytest.warns(binference.ApproximationWarning, match="importance ESS") as rec:
-            res = binference.infer(lk, P.PolyaTree(), rng=0, target_ess=1e9, **kw)
+            res = binference.infer(lk, P.PolyaTree(power=2.0), rng=0, target_ess=1e9, **kw)
         assert len(rec) == 1 and res.method == "laplace" and res.approximate
         assert "importance ESS is below" in res.info["auto_reason"]
         # k-hat fails: Laplace flags and warns itself, and auto adds nothing
@@ -193,14 +197,14 @@ def test_auto_reads_init_as_fractions_like_gibbs(short_nuts):
 
 
 def test_laplace_draws_as_many_as_four_chains_would():
-    res = binference.infer(_lk(1.0, n=1000, K=20), P.PolyaTree(), rng=0, n_samples=300)
+    res = binference.infer(_lk(1.0, n=1000, K=20), P.PolyaTree(power=2.0), rng=0, n_samples=300)
     assert res.method == "laplace" and res.n_draws == 1200
 
 
 def test_laplace_mode_and_covariance_are_copies_and_follow_the_step():
     from binference.engines import Laplace
 
-    engine = Laplace(binference.PopulationModel(_lk(1.0), P.PolyaTree()), rng=0)
+    engine = Laplace(binference.PopulationModel(_lk(1.0), P.PolyaTree(power=2.0)), rng=0)
     _, cov, _ = engine.mode_and_covariance()
     cov *= 2
     np.testing.assert_array_equal(engine.mode_and_covariance()[1] * 2, cov)

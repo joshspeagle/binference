@@ -1608,6 +1608,20 @@ class PopulationResult(_IndividualMixin):
             self._cache.pop("diagnostics", None)
         return self.info.get("missing_information")
 
+    def _gibbs_time(self) -> float | None:
+        """Gibbs's predicted autocorrelation time at the posterior mean, which needs the
+        fit's prior (``None`` after :func:`load` or with bare likelihoods attached)."""
+        if self.model is None or not self._fit_model or self.model.K > 500:
+            return None
+        if "gibbs_time" not in self._cache:
+            value = _flat_draws(self._params, 1, None).mean(axis=0)
+            try:
+                tau = self.model.gibbs_autocorrelation_time(value)
+            except (np.linalg.LinAlgError, ValueError):
+                tau = np.nan
+            self._cache["gibbs_time"] = tau if np.isfinite(tau) else None
+        return self._cache["gibbs_time"]
+
     def selection_draws(self, n_draws: int | None = None) -> np.ndarray:
         """Posterior draws of a selection inferred with the population.
 
@@ -1741,9 +1755,12 @@ class PopulationResult(_IndividualMixin):
             hint = "Gibbs mixes slowly when likelihoods are broad compared with the bins"
             f = self._missing_information()
             if f is not None:
-                tau = (1.0 + f) / max(1.0 - f, 1e-12)
-                tau_text = f"~{tau:.0f}" if tau < 1000 else "over 1000"
-                hint += f" (missing information {f:.2f}: autocorrelation time {tau_text})"
+                hint += f" (missing information {f:.2f}"
+                tau = self._gibbs_time()
+                if tau is not None:
+                    tau_text = f"~{tau:.0f}" if tau < 1000 else "over 1000"
+                    hint += f": autocorrelation time {tau_text}"
+                hint += ")"
             hints.append(hint + "; run longer or use method='nuts'")
         if d.get("n_divergent", 0):
             n_div = int(d["n_divergent"])

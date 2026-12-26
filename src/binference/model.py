@@ -811,9 +811,8 @@ class PopulationModel:
         """Largest fraction of missing information at ``value`` (0 to 1).
 
         Close to 0 when per-object PDFs are narrow compared with the bins and
-        close to 1 when they are broad. It predicts the convergence rate of EM
-        and the lag-one autocorrelation of the slowest mode of the Gibbs sampler
-        (integrated autocorrelation time roughly ``(1 + f) / (1 - f)``). With a
+        close to 1 when they are broad. It predicts the convergence rate of EM;
+        :meth:`gibbs_autocorrelation_time` gives the Gibbs sampler's. With a
         selection function the missed objects count as missing data, as EM and
         Gibbs impute them. Computed on the support of ``value`` and on a random
         subset of at most ``max_objects`` objects, ``chunk`` objects at a time.
@@ -834,6 +833,47 @@ class PopulationModel:
         chunk : int, optional
             Objects processed per block, which bounds memory.
         """
+        shift = 0.0 if include_prior else None
+        return self._missing_share(value, shift, max_objects, rng, chunk)
+
+    def gibbs_autocorrelation_time(
+        self,
+        value: np.ndarray,
+        *,
+        max_objects: int = 20000,
+        rng: RNGLike = 0,
+        chunk: int | None = kern.DEFAULT_CHUNK,
+    ) -> float:
+        r"""Predicted autocorrelation time of Gibbs's slowest direction, in sweeps.
+
+        It is ``(1 + r) / (1 - r)``, where ``r`` is the lag-one autocorrelation. A Gibbs draw
+        treats the prior's concentrations as objects whose bins are known, so ``r`` is the
+        :meth:`missing_information` with them added to the known labels. Under a Dirichlet
+        prior of total concentration :math:`A`, :math:`r = f\,N/(N+A)` for :math:`f` at the
+        same point, where :math:`f` is below one. With a selection, :math:`N` counts the
+        imputed objects too.
+
+        Parameters
+        ----------
+        value : ndarray (K,)
+            Fractions or rates where the draws are: the posterior mean, or the most probable
+            population with ``space="unconstrained"``. At a mode with empty bins the time can
+            be too short. It is infinite where the log posterior curves upward, as it can at
+            the posterior mean when concentrations are far below one.
+        max_objects, rng, chunk
+            As for :meth:`missing_information`.
+        """
+        if not self.prior.conjugate:
+            raise ValueError("Gibbs needs a conjugate prior (the Dirichlet family or GammaRates).")
+        r = self._missing_share(value, 1.0, max_objects, rng, chunk)
+        return (1.0 + r) / (1.0 - r) if r < 1.0 else np.inf
+
+    def _missing_share(
+        self, value: np.ndarray, shift: float | None, max_objects: int, rng: RNGLike, chunk
+    ) -> float:
+        # 1 - min eig(I_obs, I_c). shift None leaves the prior out. 0 adds its pseudo-counts
+        # on the simplex (alpha - 1), as the MAP EM does. 1 adds its concentrations (alpha),
+        # the prior's information in the log-ratios, as a Gibbs draw does
         v = np.asarray(value, dtype=float)
         N = self.N
         if N > max_objects:
@@ -854,8 +894,8 @@ class PopulationModel:
             RwR += (R * w[sl, None]).T @ R
         Im = np.diag(nhat) - RwR
         # the prior's pseudo-counts join the complete data, as in the MAP EM
-        a = self.prior.pseudocounts if include_prior else None
-        a = 0.0 if a is None else a[on]
+        a = None if shift is None else self.prior.pseudocounts
+        a = (0.0 if a is None else a[on]) + (shift or 0.0) * np.ones(on.sum())
         if self.kind == "rates":  # Poisson thinning imputes nothing
             n_complete = nhat + a
             if np.any(n_complete < 0):  # shapes below one outweigh the data
@@ -874,12 +914,12 @@ class PopulationModel:
                 return np.nan
             I_c = n_complete * C
             I_obs = self.W * (np.diag(phi) - np.outer(phi, phi)) - Im + extra * C
-            if include_prior:  # a tree prior's term, which pseudo-counts cannot state
+            if shift is not None:  # a tree prior's term, which pseudo-counts cannot state
                 curvature = self.prior.log_ratio_curvature(rho, on)
                 I_c, I_obs = I_c + curvature, I_obs + curvature
             V = helmert_basis(rho.size)
             I_c, I_obs = V.T @ I_c @ V, V.T @ I_obs @ V
-            if include_prior and np.linalg.eigvalsh(0.5 * (I_c + I_c.T))[0] <= 0:
+            if shift is not None and np.linalg.eigvalsh(0.5 * (I_c + I_c.T))[0] <= 0:
                 return np.nan  # concentrations below one outweigh the data
         I_c = 0.5 * (I_c + I_c.T) + 1e-12 * np.trace(I_c) / len(I_c) * np.eye(len(I_c))
         I_obs = 0.5 * (I_obs + I_obs.T)

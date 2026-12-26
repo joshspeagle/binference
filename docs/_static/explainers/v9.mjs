@@ -1,5 +1,5 @@
 // V-9: Polya-tree draws by depth. Each level halves every bin with a Beta split whose
-// concentration c h^2 grows with the depth h, so finer levels fluctuate less.
+// concentration c h grows with the depth h, so finer levels fluctuate less.
 import { DRAWS, fmt, linspace, mean, plot, polya, rng, svg } from "./core.mjs";
 
 const N = 1000;
@@ -10,7 +10,7 @@ export const controls = [
   { name: "logc", label: "log₁₀ c", min: -1, max: 1, step: 0.05, value: 0 },
 ];
 
-// N draws of the 2^levels bin fractions of PolyaTree(c, power=2) on [0, 1], flat base.
+// N draws of the 2^levels bin fractions of PolyaTree(c) on [0, 1], flat base.
 export function compute({ levels, logc }) {
   const c = 10 ** logc, u = rng(9);
   return { c, edges: linspace(0, 1, 2 ** levels + 1), draws: Array.from({ length: N }, () => polya(levels, c, u)) };
@@ -18,12 +18,12 @@ export function compute({ levels, logc }) {
 
 // The standard deviation of a bin's density over the draws, and exactly: a bin's fraction is
 // the product of one share of each split, so E rho^2 = prod_h (a_h + 1) / (2 (2 a_h + 1)),
-// with a_h = c h^2, and E rho = 2^-levels.
+// with a_h = c h, and E rho = 2^-levels.
 export function readout({ levels }, { c, draws }) {
   const K = 2 ** levels, x = draws.flat().map((r) => K * r); // densities, pooled over bins
   const sd = Math.sqrt(mean(x.map((v) => (v - 1) ** 2)));
   let m2 = 1;
-  for (let h = 1; h <= levels; h++) m2 *= (c * h * h + 1) / (2 * (2 * c * h * h + 1));
+  for (let h = 1; h <= levels; h++) m2 *= (c * h + 1) / (2 * (2 * c * h + 1));
   return `c = ${+c.toPrecision(2)}, ${K} bins: SD of a bin's density ${fmt(sd, 2)} (exact ${fmt(K * Math.sqrt(m2 - 1 / K ** 2), 2)})`;
 }
 

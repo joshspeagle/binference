@@ -567,14 +567,24 @@ def test_rate_diagnostics_use_rates():
     assert res.diagnostics["ess_bulk"][0] == pytest.approx(expected)
 
 
-def test_check_reports_missing_information_when_gibbs_mixes_slowly():
+def test_check_reports_missing_information_when_gibbs_mixes_slowly(tmp_path):
     mock = binference.simulate.mock_1d(500, Bins.linear(0, 3, 15), noise=(0.4, 0.6), rng=1)
+    model = PopulationModel(mock.likelihoods, P.Dirichlet(2.0))
     res = binference.infer(
-        mock.likelihoods, method="gibbs", n_chains=2, n_warmup=20, n_samples=60, rng=0, check=False
+        model, method="gibbs", n_chains=2, n_warmup=20, n_samples=60, rng=0, check=False
     )
-    with pytest.warns(binference.ConvergenceWarning, match=r"missing information [01]\.\d\d"):
+    # a time of the order of 2 N / A = 33, where the likelihoods alone put it at infinity
+    match = r"missing information [01]\.\d\d: autocorrelation time ~\d{2,3}\)"
+    with pytest.warns(binference.ConvergenceWarning, match=match):
         res.check()
     assert 0.5 < res.diagnostics["missing_information"] <= 1.0
+    # a loaded result has no prior to predict a time from, and bare likelihoods bring another
+    path = str(tmp_path / "fit.npz")
+    res.save(path)
+    loaded = PopulationResult.load(path)
+    for again in (loaded, PopulationResult.load(path).attach(mock.likelihoods)):
+        with pytest.warns(binference.ConvergenceWarning, match=r"information [01]\.\d\d\)"):
+            again.check()
 
 
 def test_a_flat_dirichlet_that_fills_the_empty_cells_of_a_sparse_grid_is_flagged():

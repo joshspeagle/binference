@@ -31,7 +31,7 @@ function gp(ell, u) {
 // Each prior: its name, the symbol of its hyperparameter, whose value is base * 10^s, and a draw.
 const PRIORS = [
   { name: "Dirichlet", symbol: "α", base: 1, draw: (a, u) => dirichlet(new Array(K).fill(a), u) },
-  { name: "Pólya tree", symbol: "c", base: 1, draw: (c, u) => polya(4, c, u) }, // power 2, flat base
+  { name: "Pólya tree", symbol: "c", base: 1, draw: (c, u) => polya(4, c, u) }, // power 1, flat base
   { name: "random walk", symbol: "τ", base: 0.1, draw: walk },
   { name: "Gaussian process", symbol: "ℓ", base: 0.6, draw: gp },
 ];

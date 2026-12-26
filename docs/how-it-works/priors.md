@@ -65,17 +65,23 @@ shape of their tree.
   $$
 
   Its prior mean is the base measure $G_0$, and its fluctuations shrink at finer scales
-  (explainer {ref}`explainer-v9`). With $p_{\rm PT}=2$ its limit as the bins shrink is a
-  continuous density.
+  (explainer {ref}`explainer-v9`). With $p_{\rm PT}>1$ its limit as the bins shrink has a
+  density, and $p_{\rm PT}=2$ is the usual choice {cite:p}`lavine1992`. On a
+  fixed grid that choice holds the finest splits close to $G_0$: at $h=5$, the last level
+  of 32 bins, a share has standard deviation 0.07. Where the data do not resolve single
+  bins the prior then sets their contrast, and intervals are too narrow wherever the
+  population is steep. The default is therefore $p_{\rm PT}=1$, where that standard
+  deviation is 0.15. {cite:t}`watson2014` find that how far draws move from
+  $G_0$ is highly sensitive to the exponent, and question the choice of 2 as a default.
 
 ```{explainer} v9
-Three draws of `PolyaTree(c)` with $p_{\rm PT}=2$ and a flat base measure on $[0, 1]$,
+Three draws of `PolyaTree(c)` with its default $p_{\rm PT}=1$ and a flat base measure on $[0, 1]$,
 with one to five levels: 2 to 32 bins. The dashed line is the prior mean, $G_0$. Each
-level splits every bin in two with Beta concentrations $c_{\rm PT}h^2$, so the deeper
+level splits every bin in two with Beta concentrations $c_{\rm PT}h$, so the deeper
 levels add less variation. The readout compares the standard deviation of a bin's
 density over 1,000 draws with its exact value: a bin's fraction is a product of
 independent shares, with second moment $\prod_h(a_h+1)/(2(2a_h+1))$ for
-$a_h=c_{\rm PT}h^2$.
+$a_h=c_{\rm PT}h$.
 ```
 
 A branch whose concentration is less than the number of bins below it gives a density
@@ -129,7 +135,17 @@ unchanged, so the constant mode is dropped wherever the basis contains it.
     precisions. Its unpenalised modes are the products of the per-axis ones, so for
     $r=2$ in two dimensions the surface $u_1u_2$ is not penalised either.
   - The unpenalised polynomials are polynomials in $x$, so a trend linear in $u$ is free
-    for $r=2$. The natural size of $\tau$ depends on the number of bins per axis.
+    for $r=2$.
+  - Differences add up along the axis: at a fixed $\tau$ the spread of $\eta$ around its
+    trend grows as $K^{r-1/2}$ in one dimension. {cite:t}`riebler2016` note that a fixed
+    hyperprior then smooths by a different amount on each grid, and scale such priors by the
+    geometric mean of their marginal variances. The default hyperprior does the same. $\tau$
+    is half-normal of size $\min(1,\,4/\sigma_{\rm ref})$, where $\sigma_{\rm ref}$ is the
+    geometric mean over the bins of the penalised part's standard deviation at $\tau=1$. The
+    spread around the trend is then half-normal of size 4 on any number of bins above about
+    20 for $r=2$. Prior draws in one dimension then span a median of about six decades in
+    density for $r=2$. The free linear trend alone spans about three; `trend_scale=1` cuts
+    that to about one.
 - **`LogisticGP(kernel)`** is a Hilbert-space reduced-rank Gaussian process
   {cite:p}`solin2020,riutortmayol2023`.
   - Let an axis have half-range $\Delta$ and centre $\bar u$ in the measure coordinate.
