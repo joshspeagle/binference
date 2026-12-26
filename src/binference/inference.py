@@ -390,8 +390,9 @@ def infer(
         Show progress bars.
     check : bool
         Warn about problems after the fit: convergence for NUTS and Gibbs, and the inputs
-        for every engine: the Monte Carlo noise of sample likelihoods and, for results
-        with draws, binned counts the response does not describe.
+        for every engine: the Monte Carlo noise of sample likelihoods, a prior that fills
+        bins without data and, for results with draws, binned counts the response does not
+        describe.
     **engine_kwargs
         Passed to the engine (e.g. ``n_chains``, ``n_warmup``, ``target_accept``
         for NUTS; see :mod:`binference.engines`).

@@ -605,6 +605,30 @@ def test_a_flat_dirichlet_that_fills_the_empty_cells_of_a_sparse_grid_is_flagged
     binference.infer(mock.likelihoods, prior, **kw, check=False)._warn_inputs()
 
 
+def test_population_that_a_selection_puts_in_bins_without_data_is_not_blamed_on_the_prior():
+    # one object in the upper half counts for 50 in the lower; the prior holds 0.2 in all
+    bins = Bins.linear(0, 1, 400)
+    S = np.where(np.arange(400) < 200, 1.0, 0.02)
+    mock = binference.simulate.mock_1d(
+        200, bins, density="uniform", noise=0.02, rng=2, selection=S
+    )
+    kw = {"method": "gibbs", "n_chains": 2, "n_warmup": 100, "n_samples": 100, "rng": 0}
+    res = binference.infer(mock.likelihoods, P.Dirichlet(5e-4), **kw, check=False)
+    assert res.samples[:, res.data_support < 0.1].sum(axis=1).mean() > 0.2
+    res._warn_inputs()  # a warning is an error here
+    flat = binference.infer(mock.likelihoods, **kw, check=False)
+    with pytest.warns(binference.InputWarning, match="that the data leave empty"):
+        flat._warn_inputs()
+
+
+def test_the_prior_of_bare_likelihoods_attached_to_a_loaded_fit_is_not_checked(tmp_path):
+    mock = binference.simulate.mock_1d(12, Bins.linear(0, 1, 30), noise=0.02, rng=1)
+    kw = {"method": "nuts", "n_chains": 1, "n_warmup": 50, "n_samples": 50, "rng": 0}
+    res = binference.infer(mock.likelihoods, P.LogisticNormal(), **kw, check=False)
+    res.save(str(tmp_path / "fit.npz"))
+    PopulationResult.load(str(tmp_path / "fit.npz")).attach(mock.likelihoods)._warn_inputs()
+
+
 @pytest.mark.parametrize("n", [0, -1, 2.5])
 def test_check_refuses_a_predictive_draw_count_that_is_not_a_positive_integer(fitted, n):
     # zero draws turned the label-shift check off without a word

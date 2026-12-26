@@ -226,6 +226,8 @@ class _IndividualMixin:
 
         return plot_individual(self, i, **kwargs)
 
+    _fit_model = True  # whether the model is the fit's own (not bare likelihoods attached)
+
     def _input_problems(self) -> tuple[list[str], list[str]]:
         """The problems with the inputs, and hints, for every engine: injections too few
         where much of the population lies, the sample noise at the fit, and population in
@@ -279,15 +281,17 @@ class _IndividualMixin:
 
     def _empty_bin_problems(self) -> tuple[list[str], list[str]]:
         # pseudo-counts only: a smoothness prior is meant to extend the fit past the data
-        if self.model is None or not self.model.prior.conjugate:
+        if self.model is None or not self._fit_model or not self.model.prior.conjugate:
             return [], []
         support, spec = self.data_support, self.model.selection_spec
         empty = support < EMPTY_SUPPORT_MAX
         if spec is not None and spec._recovered is not None:  # reported with the injections
             empty &= spec._recovered >= INJECTIONS_MIN_RECOVERED
-        # beyond the share the data themselves put there, at most their support
-        share = float(self._rho_draws().mean(axis=0)[empty].sum())
-        share -= float(support[empty].sum() / self.model.W)
+        # beyond the share the data themselves put there: their support, over the selection
+        rho = self._rho_draws().mean(axis=0)
+        phi = np.atleast_2d(self.selected).mean(axis=0)
+        data = support * np.divide(rho, phi, out=np.zeros_like(rho), where=phi > 0)
+        share = float(rho[empty].sum() - data[empty].sum() / data.sum())
         if share <= EMPTY_SHARE_MAX:
             return [], []
         return (
@@ -296,11 +300,8 @@ class _IndividualMixin:
                 f"data leave empty (data support below {EMPTY_SUPPORT_MAX:g} objects)"
             ],
             [
-                "mask bins known to be empty (Bins.grid(mask=...)), use a smoothness prior, or "
-                "use fewer bins"
-                if spec is None
-                else "the selection may hide objects there; keep to bins where it lets objects "
-                "through, or use a smoothness prior"
+                "leave out bins known to be empty or hidden by the selection (mask= on a grid), "
+                "use fewer bins, or use a smoothness prior"
             ],
         )
 
@@ -1253,8 +1254,6 @@ class PopulationResult(_IndividualMixin):
         """The selection function of the fit, kept through :meth:`save` and :func:`load`."""
         return self._selection
 
-    _fit_model = True  # whether the model is the fit's own (not bare likelihoods attached)
-
     def _fit_model_only(self, what: str) -> PopulationModel:
         # the fit's model, refused when bare likelihoods were attached after load
         if not self._fit_model:
@@ -2193,8 +2192,8 @@ class PointEstimate(_IndividualMixin):
     def check(self, *, kkt_max: float = 1e-4, strict: bool = False) -> list[str]:
         """Warn (or raise with ``strict=True``) when the optimiser did not converge, when the
         KKT gap (per object; see :meth:`PopulationModel.kkt_gap`) exceeds ``kkt_max``, when
-        sample likelihoods carry too much Monte Carlo noise, or when injections are too few
-        where much of the population lies.
+        sample likelihoods carry too much Monte Carlo noise, when injections are too few
+        where much of the population lies, or when the prior fills bins without data.
 
         Estimates found by L-BFGS in unconstrained coordinates have no KKT gap (NaN); for
         them the check is ``converged`` (see ``tol`` of :class:`~binference.engines.MAP`).
