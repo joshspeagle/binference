@@ -66,9 +66,9 @@ remaining error {cite:p}`dempster1977`.
 - With `include_prior=True`, the pseudo-counts of a Dirichlet or `GammaRates` prior
   enter $I_c$ and $I_{\rm obs}$, as they do in EM.
 
-The same number sets the speed of the Gibbs sampler
-([Gibbs](engines.md#gibbs-sampling), explainer {ref}`explainer-v14`) and the choices of
-{doc}`auto <auto>`.
+$f$ also guides the choices of {doc}`auto <auto>`. With the prior's concentrations counted,
+it sets the speed of the Gibbs sampler ([Gibbs](engines.md#gibbs-sampling), explainer
+{ref}`explainer-v14`).
 
 ## mix-SQP
 

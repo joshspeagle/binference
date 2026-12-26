@@ -181,8 +181,8 @@ just noisy.
   - `the optimiser did not converge`.
   - `Pareto k-hat = <k> >= <threshold> (importance sampling unreliable)`.
 
-  After Gibbs, the hint gives the {term}`missing information` and the autocorrelation
-  time it implies. Run longer or use `method="nuts"`.
+  After Gibbs, the hint gives the {term}`missing information` and the
+  autocorrelation time predicted from it and the prior. Run longer or use `method="nuts"`.
 
 `Diagnostics: <problems>.` from a point estimate
 : **When.** `PointEstimate.check()` finds problems with a MAP estimate. The problems

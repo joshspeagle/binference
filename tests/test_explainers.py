@@ -163,6 +163,9 @@ def test_missing_information_explainer_matches_binference_at_the_mock_population
     np.testing.assert_allclose(
         v14["f"], model.missing_information(np.array(v14["rho"])), atol=1e-9
     )
+    np.testing.assert_allclose(
+        v14["tau"], model.gibbs_autocorrelation_time(np.array(v14["rho"])), atol=1e-9
+    )
 
 
 # at 0.6 bins the 400-step chain holds about 4 independent draws, too few to test anything
@@ -172,9 +175,9 @@ def test_missing_information_explainer_gibbs_draws_the_binference_posterior(widt
     model = binference.PopulationModel(binference.Likelihoods(np.array(v14["L"])))
     js = np.array(v14["chain"])
     ref = Gibbs(model, n_chains=1, n_warmup=200, rng=6).run(8000).chains[0]
-    # a mean of n draws with autocorrelation time at most tau = (1 + f) / (1 - f) has standard
+    # a mean of n draws with autocorrelation time at most tau has standard
     # error sd sqrt(tau / n); 5 standard errors of the difference of the two means
-    tau = (1 + v14["f"]) / (1 - v14["f"])
+    tau = v14["tau"]
     sd = ref.std(axis=0)
     tol = 5 * sd * np.sqrt(tau / len(js) + tau / len(ref))
     np.testing.assert_array_less(np.abs(js.mean(axis=0) - ref.mean(axis=0)), tol)

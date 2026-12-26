@@ -503,11 +503,11 @@ def test_describe_draws_each_branch_with_its_concentration_share_and_mass():
             "PolyaTree: prior, on 4 bins",
             "root: bins 0–3",
             "├── α=1  share 0.50  mass 0.500  bins 0–1",
-            "│   ├── α=4  share 0.50  mass 0.250  bin 0 [0, 0.25)",
-            "│   └── α=4  share 0.50  mass 0.250  bin 1 [0.25, 0.5)",
+            "│   ├── α=2  share 0.50  mass 0.250  bin 0 [0, 0.25)",
+            "│   └── α=2  share 0.50  mass 0.250  bin 1 [0.25, 0.5)",
             "└── α=1  share 0.50  mass 0.500  bins 2–3",
-            "    ├── α=4  share 0.50  mass 0.250  bin 2 [0.5, 0.75)",
-            "    └── α=4  share 0.50  mass 0.250  bin 3 [0.75, 1)",
+            "    ├── α=2  share 0.50  mass 0.250  bin 2 [0.5, 0.75)",
+            "    └── α=2  share 0.50  mass 0.250  bin 3 [0.75, 1)",
         ]
     )
 

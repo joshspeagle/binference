@@ -73,7 +73,8 @@ print(binference.infer(lk, polya, method="map").rho[:3].round(4))
   is a base measure, flat by default. With `a` and `b` alone the mean falls along the
   chain.
 - **`PolyaTree`**: use it on 1-D ordered bins for a conjugate prior with structure at
-  several scales.
+  several scales. If the population is known to be smooth, `power=2` gives narrower
+  intervals. They are too narrow where it is steep and the errors are as wide as the bins.
 
 `describe(bins)` draws the tree of any prior in this family: each branch with its
 concentration, the share of its parent it takes on average, and the mean fraction of the

@@ -231,6 +231,7 @@ POSITIONAL = {
     L.stack: ["interim"],
     M.kkt_gap: ["value"],
     M.missing_information: ["value"],
+    M.gibbs_autocorrelation_time: ["value"],
     M.log_likelihood: ["value"],
     validation.exact_posterior: ["model", "prior"],
     simulate.population: ["bins", "density"],
