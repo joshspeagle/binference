@@ -1,0 +1,4 @@
+17 x 17 cells, population smooth: mean square 1.58 over 121 directions
+25 x 25 cells, population smooth: mean square 1.59 over 121 directions
+25 x 25 cells, population flat within cells: mean square 1.14 over 121 directions
+(mean - truth) / sd over the 4817 cells with over 1000 objects: rms 1.86; within the prior's directions 1.70, outside them 1.47

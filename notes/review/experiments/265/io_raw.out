@@ -1,0 +1,14 @@
+write 2.30 GB/s
+cold buffered 1 thread 8MB        2.32 GB/s
+cold buffered 4 threads 8MB       2.66 GB/s
+cold direct 1 thread 8MB          2.06 GB/s
+cold direct 4 threads 8MB         2.46 GB/s
+cold direct 16 threads 8MB        2.18 GB/s
+cold memmap max()                 1.20 GB/s
+cold buffered 1 thread 8MB        2.29 GB/s
+cold buffered 4 threads 8MB       2.76 GB/s
+cold direct 1 thread 8MB          2.91 GB/s
+cold direct 4 threads 8MB         2.47 GB/s
+cold direct 16 threads 8MB        2.27 GB/s
+cold memmap max()                 1.22 GB/s
+cached buffered 4 threads 19.01 GB/s
