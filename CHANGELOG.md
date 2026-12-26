@@ -29,6 +29,12 @@ changes" section sets out.
 
 ### Changed
 
+- `method="auto"` tries Gibbs before NUTS when Laplace fails its check and the prior's
+  concentrations make Gibbs mix well enough. These fits took NUTS before, so their seeded
+  draws change. In 14 such mocks with a flat Dirichlet, Gibbs reached
+  `target_ess` in 9% to 93% of the time. Options only Gibbs takes, such as
+  `store_labels=True`, now also run in these cases. A run that stores labels is never
+  extended, so it can warn about convergence; raise `n_samples` if it does.
 - `LogisticRandomWalk`'s default hyperprior on `scale` narrows with the number of bins
   (#273). `HalfNormal(1.0)` let the spread of the log-density grow without limit on finer
   grids: a median prior draw spanned 8 decades in density on 30 bins and 38 on 100. It now

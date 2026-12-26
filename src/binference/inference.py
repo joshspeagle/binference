@@ -52,8 +52,9 @@ class Auto(Engine):
     r"""Picks Gibbs, Laplace or NUTS from rules set by a benchmark of the engines.
 
     It tries Gibbs where it mixes well, then importance-corrected Laplace where its
-    check passes, then NUTS, keeping only engines that take every option in
-    ``engine_kwargs``. :doc:`/how-it-works/auto` states the rules and the benchmark.
+    check passes, then Gibbs where the prior makes it mix well enough, then NUTS, keeping
+    only engines that take every option in ``engine_kwargs``.
+    :doc:`/how-it-works/auto` states the rules and the benchmark.
     The result records the choice and the reason in ``info["auto_method"]`` and
     ``info["auto_reason"]``.
 
@@ -63,12 +64,14 @@ class Auto(Engine):
     target_ess : float
         Smallest bulk ESS that a Gibbs run and Laplace's importance ESS must reach.
     max_gibbs_missing : float
-        Largest missing-information fraction for which Gibbs is chosen. Its run length comes
-        from :meth:`PopulationModel.gibbs_autocorrelation_time
-        <binference.PopulationModel.gibbs_autocorrelation_time>`, which counts the prior too.
+        Largest missing-information fraction for which Gibbs is chosen. Below it Gibbs runs
+        first. Where the fraction is below it only with the prior's concentrations counted
+        (see :meth:`PopulationModel.gibbs_autocorrelation_time
+        <binference.PopulationModel.gibbs_autocorrelation_time>`), Gibbs runs after Laplace
+        and before NUTS.
     max_nnz : float
         Above this many stored likelihood entries Laplace is kept even when its check
-        fails, rather than running NUTS.
+        fails, rather than running another engine.
     max_gibbs_draws : int
         Most draws per chain a Gibbs run may be extended to before it gives way to the
         next candidate.
@@ -128,8 +131,8 @@ class Auto(Engine):
         self.probe_ess_share = float(check_positive(probe_ess_share, "probe_ess_share"))
         self.engine_kwargs = engine_kwargs
         self._rng_arg = rng
-        self._map: tuple[Any, float] | None = None  # the MAP and its missing information
-        self._tau = np.nan  # Gibbs's predicted autocorrelation time
+        # the MAP, its missing information and Gibbs's predicted autocorrelation time
+        self._map: tuple[Any, float, float] | None = None
         self._may_run = tuple(
             key
             for key, engine in _CANDIDATES
@@ -174,45 +177,60 @@ class Auto(Engine):
         """
         return self._plan(n_samples)[0]
 
+    def _gibbs_needs(self) -> tuple[float, float, int]:
+        """Gibbs's missing information at the MAP without and with the prior's concentrations
+        counted, and the draws per chain it needs."""
+        m = self.model
+        if self._map is None:
+            est, caught = self._solve("auto")
+            # kept as best only when it raised no warning (best would show them)
+            best = est if not caught else None
+            f = m.missing_information(est.value)  # component weights
+            # where the draws are, rather than on the edge of the simplex
+            if est.info["space"] != "unconstrained":
+                est, _ = self._solve("unconstrained")
+            self._map = best, f, m.gibbs_autocorrelation_time(est.value)
+        _, f, tau = self._map
+        tau = min(tau, 1e12)  # the time can be infinite
+        chains = self.engine_kwargs.get("n_chains", _options(Gibbs)["n_chains"].default)
+        n = ceil(self.extend_target * self.target_ess * tau / chains)
+        return f, (tau - 1) / (tau + 1), max(_default_draws(Gibbs), n)
+
     def _plan(self, n_samples: int | None) -> tuple[list[tuple[str, str, int | None]], list[str]]:
         # the candidates, and why the rules leave out Gibbs where it could run
         m, kw = self.model, self.engine_kwargs
         out: list[tuple[str, str, int | None]] = []
+        late: list[tuple[str, str, int | None]] = []
         left_out: list[str] = []
         if "gibbs" in self._may_run:
             if m.joint:  # exact and fast (DECISIONS #80, #81)
                 out.append(("gibbs", "a joint model with a conjugate prior", None))
             else:
-                if self._map is None:
-                    est, caught = self._solve("auto")
-                    # kept as best only when it raised no warning (best would show them)
-                    keep = est if not caught else None
-                    self._map = keep, m.missing_information(est.value)  # component weights
-                    if self._map[1] <= self.max_gibbs_missing:
-                        # where the draws are, rather than on the edge of the simplex
-                        if est.info["space"] != "unconstrained":
-                            est, _ = self._solve("unconstrained")
-                        self._tau = m.gibbs_autocorrelation_time(est.value)
-                f = self._map[1]
-                if f <= self.max_gibbs_missing:
-                    chains = kw.get("n_chains", _options(Gibbs)["n_chains"].default)
-                    aim = self.extend_target * self.target_ess
-                    need = min(aim * self._tau / chains, 1e12)  # the time can be infinite
-                    n = max(_default_draws(Gibbs), ceil(need))
-                    if n <= self.max_gibbs_draws:
-                        n = n if n_samples is None else max(n, n_samples)
-                        out.append(("gibbs", f"conjugate prior, missing information {f:.2f}", n))
-                    else:
-                        left_out.append(
-                            f"Gibbs would need {n} draws per chain "
-                            f"(> max_gibbs_draws={self.max_gibbs_draws})"
-                        )
-                else:
+                f, f_prior, n = self._gibbs_needs()
+                limit = self.max_gibbs_missing
+                run = n if n_samples is None else max(n, n_samples)
+                if f > limit and f_prior > limit:
                     left_out.append(
-                        f"Gibbs would mix too slowly (missing information {f:.3f} > "
-                        f"max_gibbs_missing={self.max_gibbs_missing:g})"
+                        f"Gibbs would mix too slowly (missing information {f_prior:.3f} with the "
+                        f"prior counted > max_gibbs_missing={limit:g})"
                     )
-        out += [(key, "", None) for key in self._may_run if key != "gibbs"]
+                elif n > self.max_gibbs_draws:
+                    left_out.append(
+                        f"Gibbs would need {n} draws per chain "
+                        f"(> max_gibbs_draws={self.max_gibbs_draws})"
+                    )
+                elif f <= limit:
+                    out.append(("gibbs", f"conjugate prior, missing information {f:.2f}", run))
+                else:  # slower than Laplace, but at target_ess before NUTS (DECISIONS #165)
+                    why = f"missing information {f_prior:.2f} with the prior counted"
+                    late.append(("gibbs", f"conjugate prior, {why}", run))
+                    if "laplace" in self._may_run:
+                        left_out.append(f"Laplace goes before Gibbs (missing information {f:.3f})")
+        if "laplace" in self._may_run:
+            out.append(("laplace", "", None))
+        out += late
+        if "nuts" in self._may_run:
+            out.append(("nuts", "", None))
         if not out:  # only Gibbs takes the options, and a rule left it out
             raise ValueError(
                 f"Only Gibbs takes all of {sorted(kw)}, but {left_out[0]}; pass "

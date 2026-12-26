@@ -15,8 +15,8 @@ approximate
 
 auto
   The default engine, `method="auto"`. It runs Gibbs where Gibbs mixes well, then
-  importance-corrected Laplace where its check passes, and NUTS otherwise. The rules are
-  in the {doc}`engines guide <../guides/engines>`.
+  importance-corrected Laplace where its check passes, then Gibbs again where the prior
+  makes it mix well enough, and NUTS otherwise. The rules are in the {doc}`engines guide <../guides/engines>`.
 
 autocorrelation time
   The number of draws of a Markov chain that carry as much information as one

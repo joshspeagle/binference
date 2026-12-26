@@ -15,7 +15,7 @@ kernelspec:
 
 ## The rules
 
-{term}`Auto` tries three engines in order and keeps the first one that passes its
+{term}`Auto` tries its engines in order and keeps the first one that passes its
 check. Engine options passed to `infer` rule out the engines that do not take them.
 
 1. **Gibbs, where it mixes well.** Gibbs needs a {term}`conjugate prior` and integer
@@ -39,7 +39,12 @@ check. Engine options passed to `infer` rule out the engines that do not take th
    `target_ess`. A first pass with fewer proposals stops the trial early when it
    projects too small an ESS
    ({class}`Auto's arguments <binference.inference.Auto>`).
-3. **NUTS** otherwise.
+3. **Gibbs, where the prior makes it mix well enough.** Laplace failed its check, and
+   $f$ exceeds `max_gibbs_missing` only until the prior's concentrations are counted
+   ($f_{\rm G}$ in [Gibbs](engines.md#mixing-and-missing-information)). This is common
+   with few objects per bin. The run length is set as in step 1. This rule minimises the
+   time to `target_ess`. NUTS's default run is longer, and can give more ESS per second.
+4. **NUTS** otherwise.
 
 Auto extends a Gibbs run until every bulk ESS reaches `target_ess`
 and the run passes the $\hat R$ and ESS limits of
@@ -47,7 +52,7 @@ and the run passes the $\hat R$ and ESS limits of
 `target_ess`, and is bounded in size
 ({class}`Auto's arguments <binference.inference.Auto>`). If the extensions would
 need more than `max_gibbs_draws` draws per chain, auto discards the run and tries the
-next engine. This catches a jointly inferred selection or response that mixes much more
+next one. This catches a jointly inferred selection or response that mixes much more
 slowly than predicted. Gibbs may be the last candidate, because no other engine
 takes the options given. Auto then keeps it even if it did not mix, and the reason says
 so.
@@ -66,8 +71,10 @@ computed the most probable population without a warning, the result keeps it as
 
 ## The benchmark behind the rules
 
-The rules come from `benchmarks/matrix.py`, which compares every engine with a long
-reference run on a matrix of mock catalogues. The numbers below are computed from its
+Step 3 comes from separate timings. Gibbs reached `target_ess` sooner than NUTS in all 14
+mocks with a flat Dirichlet prior, and later in the one with a Pólya tree. The other rules
+come from `benchmarks/matrix.py`, which compares every engine with a long reference run on
+a matrix of mock catalogues. The numbers below are computed from its
 committed results; the full table is
 [matrix.md](https://github.com/joshspeagle/binference/blob/main/benchmarks/results/matrix.md).
 

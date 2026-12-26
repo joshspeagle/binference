@@ -72,12 +72,27 @@ def test_broad_likelihoods_leave_gibbs_and_a_failed_laplace_check_goes_to_nuts(s
     )
 
 
+def test_gibbs_that_the_prior_makes_fast_enough_runs_when_laplace_fails():
+    # the likelihoods alone put the missing information above 0.98; with the prior's 20
+    # pseudo-counts it is 0.96, and Gibbs reaches the target ESS
+    lk = _lk(1.0, n=300, K=20)
+    auto = inf.Auto(binference.PopulationModel(lk))
+    plan = auto.candidates()
+    assert auto._map[1] > 0.98 and [key for key, _, _ in plan] == ["laplace", "gibbs", "nuts"]
+    res = binference.infer(lk, rng=0)  # a warning is an error here
+    assert res.method == "gibbs" and res.info["auto_reason"].endswith("with the prior counted")
+    assert res.info["auto_reason"].startswith("Laplace goes before Gibbs (missing information 1.")
+    assert res.diagnostics["ess_bulk"].min() >= 400
+    # labels, which only Gibbs draws, no longer need method="gibbs"
+    assert binference.infer(lk, rng=0, store_labels=True, check=False).method == "gibbs"
+
+
 def test_the_reason_names_the_rule_that_left_gibbs_out(short_nuts):
     # Gibbs takes n_warmup and n_chains (Laplace does not), but would mix too slowly
     lk = _lk(3.0)
     res = binference.infer(lk, rng=0, n_samples=50, n_warmup=50, n_chains=1, check=False)
     assert res.method == "nuts" and res.info["auto_reason"].startswith(
-        "Gibbs would mix too slowly (missing information 0.99"
+        "Gibbs would mix too slowly (missing information 0.987 with the prior counted"
     )
     auto = inf.Auto(binference.PopulationModel(lk), max_gibbs_missing=0.9999, max_gibbs_draws=1500)
     assert auto._plan(None)[1][0].startswith("Gibbs would need")
