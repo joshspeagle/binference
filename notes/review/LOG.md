@@ -596,6 +596,8 @@ Append-only. One entry per working session (or per step within a long session).
 - #265: the design for catalogues larger than memory, with measured passes and prototypes
   (`docs/design/larger-than-memory.md`, `experiments/265/`, DECISIONS #166). No package code
   changed.
+- #265 (PR #293) merged; its parts are #294 to #298. The note no longer rules out samplers that
+  tolerate noisy mini-batch gradients (#299).
 - #274: `infer` and `check()` warn when the prior fills bins the data leave empty
   (DECISIONS #164).
 - #273: `LogisticRandomWalk`'s default prior on `scale` narrows with the number of bins

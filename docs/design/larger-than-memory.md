@@ -15,14 +15,18 @@ A *pass* reads every object's likelihoods once. A catalogue on disk makes passes
 design keeps their number small.
 
 1. **Hold likelihoods in batches.** A batch is a block of rows that is read from disk or built
-   from the objects' measurements when it is needed. Sums over objects then give the same result
-   as in memory.
+   from the objects' measurements when it is needed. Looping over the batches then gives MAP,
+   Laplace, NUTS, Gibbs and VB the same result as in memory, at one pass per evaluation of the
+   likelihood.
 2. **Fit from a summary.** Two to four passes replace the catalogue by the value, gradient and
    curvature of its log-likelihood near the mode, plus the few objects that this expansion
    describes poorly. NUTS and Laplace sample the summary in memory, at a cost that does not
    depend on the number of objects. One more pass bounds the error.
-3. **Offer no sampler that draws a new random subset at every step.** The summary gives the same
-   saving without the added noise.
+3. **Do not yet offer a sampler that estimates the gradient from a random subset at every step.**
+   The summary gives the same saving without the noise of that estimate. Langevin dynamics was
+   the only such sampler tested here.
+   [#299](https://github.com/joshspeagle/binference/issues/299) covers samplers that tolerate the
+   noise better.
 
 ## Memory today
 
@@ -339,7 +343,7 @@ themselves and pass the counts as `weights`.
 | Engine | Catalogue in batches |
 |---|---|
 | MAP | The summary's steps 1 to 4 for every prior. The final pass gives the exact gradient, so convergence is checked on the whole catalogue. |
-| NUTS, Laplace | On the summary, with the check pass. |
+| NUTS, Laplace | On the summary, with the check pass. `likelihood="exact"` loops over the batches instead, at one pass per gradient, with a warning that states the expected time. |
 | Gibbs | One exact pass per sweep, with a warning that states the expected time. Useful for a catalogue slightly larger than memory. |
 | VB | One exact pass per iteration, with the same warning. With the default tolerance it had not converged after 10,000 iterations on one of the two test catalogues. |
 | Bootstrap | Refused at first. One pass can later accumulate the gradients of many replicates. |
@@ -375,6 +379,12 @@ noise. {cite:t}`baker2017` show that control variates make the cost independent 
 log-concave posteriors. The control variate is the second-order expansion that the summary
 already uses.
 
+**Samplers that tolerate noisy gradients.** {cite:t}`behroozi2026` reports that ray tracing,
+which moves at constant speed, tolerates about 250 times more gradient variance than Hamiltonian
+Monte Carlo at one step size on a Gaussian in 10,000 dimensions. {cite:t}`sommer2026` find that
+gradient noise whose variance differs between directions biases microcanonical Langevin dynamics,
+and that preconditioning reduces this bias. Neither was tested here.
+
 **Gibbs.** Redrawing a random share of the labels before each draw of the population is exact,
 and it needs one stored label per object. It does not reduce the reading. Redrawing all, 10% or
 2% of the labels needed 23, 22 and 26 passes per effective draw (5000 objects, 10 bins).
@@ -406,6 +416,6 @@ over the kept objects and the prior's transform. No GPU was available for these 
 1. Build narrow Gaussian rows on their window of bins. This is independent of the others.
 2. One interface for the data, with the table as its first implementation.
 3. The summary, for likelihoods in memory. It includes the change to the starting metric of NUTS.
-4. Likelihoods in batches, with `save`, `open` and `batches`, for Gibbs, VB and per-object
-   outputs.
+4. Likelihoods in batches, with `save`, `open` and `batches`, for Gibbs, VB, per-object outputs
+   and `likelihood="exact"`.
 5. The summary over batches, and `"auto"`.

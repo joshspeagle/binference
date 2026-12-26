@@ -35,7 +35,7 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | #263 | Sparse, chunked construction for every likelihood constructor | done (#266, DECISIONS #152) |
 | #264 | Sparse kernels in row blocks on threads | done (#267, DECISIONS #153) |
 | #269 | Storage options on the Gaussian mocks | done (#278, DECISIONS #154) |
-| #265 | Catalogues larger than memory (design) | done (DECISIONS #166); its five parts become issues |
+| #265 | Catalogues larger than memory (design) | done (DECISIONS #166); follow-ups #294 to #299 |
 
 ## After 0.3.0: corrections
 
