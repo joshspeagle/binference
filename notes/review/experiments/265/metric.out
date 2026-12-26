@@ -1,0 +1,2 @@
+engine metric, curvature eigenvalues -9.2e-01 to 7.1e+07: tree depth of the first 6 warm-up draws [0, 0, 5, 10, 10, 10], 521 gradients per draw
+kept metric, curvature eigenvalues -9.2e-01 to 7.1e+07: tree depth of the first 20 warm-up draws [2, 0, 6, 6, 6, 6, 5, 5, 5, 5, 5, 6, 6, 5, 5, 5, 5, 5, 5, 5], 38 gradients per draw

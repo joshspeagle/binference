@@ -1,0 +1,15 @@
+N=1e+05 a=1      | centre     320 rows, shift max   1.389 rms   0.746 | mean     320 rows, shift max   0.649 rms   0.292 | linear     551 rows, shift max   0.695 rms   0.296
+N=1e+05 a=0.5    | centre     841 rows, shift max   0.955 rms   0.431 | mean     841 rows, shift max   0.190 rms   0.097 | linear    1170 rows, shift max   0.222 rms   0.085
+N=1e+05 a=0.25   | centre    2555 rows, shift max   0.460 rms   0.176 | mean    2555 rows, shift max   0.048 rms   0.023 | linear    3371 rows, shift max   0.054 rms   0.021
+N=1e+05 a=0.125  | centre    7460 rows, shift max   0.200 rms   0.094 | mean    7460 rows, shift max   0.011 rms   0.004 | linear   10226 rows, shift max   0.014 rms   0.005
+N=1e+05 a=0.0625 | centre   19848 rows, shift max   0.112 rms   0.035 | mean   19848 rows, shift max   0.003 rms   0.001 | linear   29796 rows, shift max   0.003 rms   0.001
+N=1e+06 a=1      | centre     404 rows, shift max   1.520 rms   0.784 | mean     404 rows, shift max   1.230 rms   0.479 | linear     675 rows, shift max   2.576 rms   0.855
+N=1e+06 a=0.5    | centre    1169 rows, shift max   1.000 rms   0.363 | mean    1169 rows, shift max   0.410 rms   0.153 | linear    1630 rows, shift max   0.823 rms   0.260
+N=1e+06 a=0.25   | centre    3668 rows, shift max   0.625 rms   0.226 | mean    3668 rows, shift max   0.088 rms   0.032 | linear    4634 rows, shift max   0.209 rms   0.064
+N=1e+06 a=0.125  | centre   11797 rows, shift max   0.344 rms   0.102 | mean   11797 rows, shift max   0.027 rms   0.009 | linear   14703 rows, shift max   0.048 rms   0.015
+N=1e+06 a=0.0625 | centre   36490 rows, shift max   0.089 rms   0.043 | mean   36490 rows, shift max   0.005 rms   0.002 | linear   47129 rows, shift max   0.012 rms   0.004
+N=1e+07 a=1      | centre     442 rows, shift max   3.581 rms   1.181 | mean     442 rows, shift max   3.860 rms   1.237 | linear     746 rows, shift max   7.644 rms   2.318
+N=1e+07 a=0.5    | centre    1515 rows, shift max   0.883 rms   0.375 | mean    1515 rows, shift max   1.266 rms   0.356 | linear    2053 rows, shift max   2.340 rms   0.662
+N=1e+07 a=0.25   | centre    4923 rows, shift max   0.430 rms   0.165 | mean    4923 rows, shift max   0.333 rms   0.092 | linear    6057 rows, shift max   0.604 rms   0.172
+N=1e+07 a=0.125  | centre   16422 rows, shift max   0.172 rms   0.067 | mean   16422 rows, shift max   0.078 rms   0.022 | linear   19717 rows, shift max   0.160 rms   0.044
+N=1e+07 a=0.0625 | centre   54249 rows, shift max   0.102 rms   0.042 | mean   54249 rows, shift max   0.020 rms   0.006 | linear   65746 rows, shift max   0.039 rms   0.011

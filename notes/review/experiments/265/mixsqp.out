@@ -1,0 +1,2 @@
+bimodal N=1e+06 mixsqp 4 iterations after 10 EM steps, converged True
+steep N=1e+08 mixsqp 3 iterations after 10 EM steps, converged True

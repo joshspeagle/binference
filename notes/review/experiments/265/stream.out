@@ -1,0 +1,19 @@
+               total        used        free      shared  buff/cache   available
+Mem:              15           0          14           0           0          15
+wrote f4u2 N=2e+07 34.7 GB in 28 s
+pass f4u2   N=2e+07  34.7 GB threads= 4 pass  14.45 s   1.38 M objects/s  2.50 ns/entry  2.40 GB/s  read-or-make share 0.78 peak RSS 0.16 GB  ll=-111904198.514295
+pass f4u2   N=2e+07  34.7 GB threads= 4 pass  17.67 s   1.13 M objects/s  3.06 ns/entry  1.96 GB/s  read-or-make share 0.81 peak RSS 0.16 GB  ll=-111904198.514295
+pass f4u2   N=2e+07  34.7 GB threads= 4 pass  15.75 s   1.27 M objects/s  2.72 ns/entry  2.20 GB/s  read-or-make share 0.79 peak RSS 0.17 GB  ll=-111904198.514295
+map  f4u2   N=2e+07  34.7 GB threads= 4 pass  21.34 s   0.94 M objects/s  3.69 ns/entry  1.63 GB/s  read-or-make share 0.00 peak RSS 14.15 GB  ll=-111904198.514295
+map  f4u2   N=2e+07  34.7 GB threads= 4 pass  21.69 s   0.92 M objects/s  3.75 ns/entry  1.60 GB/s  read-or-make share 0.00 peak RSS 14.15 GB  ll=-111904198.514295
+map  f4u2   N=2e+07  34.7 GB threads= 4 pass  22.43 s   0.89 M objects/s  3.88 ns/entry  1.55 GB/s  read-or-make share 0.00 peak RSS 14.15 GB  ll=-111904198.514295
+wrote f8i4 N=1e+07 34.7 GB in 24 s
+pass f8i4   N=1e+07  34.7 GB threads= 4 pass  17.15 s   0.58 M objects/s  5.93 ns/entry  2.02 GB/s  read-or-make share 0.88 peak RSS 0.12 GB  ll=-55962140.817004
+pass f8i4   N=1e+07  34.7 GB threads= 4 pass  16.54 s   0.60 M objects/s  5.72 ns/entry  2.10 GB/s  read-or-make share 0.87 peak RSS 0.13 GB  ll=-55962140.817004
+pass f8i4   N=1e+07  34.7 GB threads= 4 pass  15.17 s   0.66 M objects/s  5.25 ns/entry  2.29 GB/s  read-or-make share 0.86 peak RSS 0.13 GB  ll=-55962140.817004
+pass demand N=1e+07   0.0 GB threads= 4 pass   6.21 s   1.61 M objects/s  2.15 ns/entry  0.00 GB/s  read-or-make share 0.78 peak RSS 0.50 GB  ll=-55962140.817004
+pass demand N=1e+07   0.0 GB threads= 4 pass   6.55 s   1.53 M objects/s  2.27 ns/entry  0.00 GB/s  read-or-make share 0.78 peak RSS 0.50 GB  ll=-55962140.817004
+pass demand N=1e+07   0.0 GB threads= 4 pass   6.48 s   1.54 M objects/s  2.24 ns/entry  0.00 GB/s  read-or-make share 0.78 peak RSS 0.50 GB  ll=-55962140.817004
+pass demand N=2e+07   0.0 GB threads= 4 pass  12.15 s   1.65 M objects/s  2.10 ns/entry  0.00 GB/s  read-or-make share 0.79 peak RSS 0.82 GB  ll=-111904198.514308
+pass demand N=2e+07   0.0 GB threads= 4 pass  12.09 s   1.65 M objects/s  2.09 ns/entry  0.00 GB/s  read-or-make share 0.79 peak RSS 0.82 GB  ll=-111904198.514308
+pass demand N=2e+07   0.0 GB threads= 4 pass  11.85 s   1.69 M objects/s  2.05 ns/entry  0.00 GB/s  read-or-make share 0.80 peak RSS 0.82 GB  ll=-111904198.514308

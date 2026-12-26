@@ -1,0 +1,6 @@
+one-batch gradient variance, naive: 99.0  with control variates at a posterior draw: 1e-05  N/m = 100.0
+NUTS, whitened sd 0.999
+cv=False eps=0.1: sd over NUTS's 1.885 (predicted 1.877), steps per independent draw (predicted) 40, reads per independent draw 0.4, 5 s
+cv=False eps=0.02: sd over NUTS's 1.219 (predicted 1.227), steps per independent draw (predicted) 200, reads per independent draw 2, 5 s
+cv=False eps=0.01: sd over NUTS's 1.125 (predicted 1.119), steps per independent draw (predicted) 400, reads per independent draw 4, 6 s
+cv=True eps=0.1: sd over NUTS's 1.010 (predicted 1.012), steps per independent draw (predicted) 40, reads per independent draw 0.4, 7 s

@@ -1,0 +1,5 @@
+float32 values: shift max 1.2e-07 sd at N=1e6, 3.8e-06 at N=1e9 (scaled)
+rtol=1e-06: shift max 1.4e-05 sd at N=1e6, 0.00045 at N=1e9 (scaled)
+rtol=0.0001: shift max 0.0015 sd at N=1e6, 0.047 at N=1e9 (scaled)
+rtol=0.001: shift max 0.014 sd at N=1e6, 0.43 at N=1e9 (scaled)
+rtol=0.01: shift max 0.15 sd at N=1e6, 4.6 at N=1e9 (scaled)

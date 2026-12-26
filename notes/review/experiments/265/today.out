@@ -1,0 +1,4 @@
+N=1e+05 nnz/row=329 stored=0.40 GB (3.96 kB/object) build 48.4 s = 1468 ns/entry; peak RSS 0.94 GB
+gradient 85 ms = 2.59 ns/entry (4 threads)
+label draw 263 ms = 7.97 ns/entry; peak RSS 1.80 GB
+rows built on their window (stream.py), 1 thread: 8.7 ns/entry

@@ -1,0 +1,3 @@
+q=1.0: reads per effective draw of the slowest bin 23; posterior mean of bin 3 0.2313 sd 0.0116
+q=0.1: reads per effective draw of the slowest bin 22; posterior mean of bin 3 0.2314 sd 0.0115
+q=0.02: reads per effective draw of the slowest bin 26; posterior mean of bin 3 0.2314 sd 0.0113

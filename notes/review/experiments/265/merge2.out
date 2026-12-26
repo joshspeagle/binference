@@ -1,0 +1,9 @@
+2-D, 3 inputs per object, N=1e+06 a=1: 7632 rows, shift max 1.538 rms 0.497
+2-D, 3 inputs per object, N=1e+06 a=0.5: 23798 rows, shift max 0.479 rms 0.152
+2-D, 3 inputs per object, N=1e+06 a=0.25: 97104 rows, shift max 0.083 rms 0.033
+2-D, 4 inputs per object, N=1e+06 a=1: 11652 rows, shift max 1.592 rms 0.545
+2-D, 4 inputs per object, N=1e+06 a=0.5: 64651 rows, shift max 0.472 rms 0.141
+2-D, 4 inputs per object, N=1e+06 a=0.25: 333926 rows, shift max 0.075 rms 0.024
+1-D N=1e+08 a=0.125: 21509 rows, shift max 0.249 rms 0.068
+1-D N=1e+08 a=0.0625: 73375 rows, shift max 0.064 rms 0.017
+1-D N=1e+08 a=0.03125: 246206 rows, shift max 0.016 rms 0.004

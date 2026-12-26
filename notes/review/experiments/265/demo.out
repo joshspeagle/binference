@@ -1,0 +1,8 @@
+[     2 s, peak 2.2 GB] subset of 199540 objects in memory
+[    57 s, peak 2.2 GB] mode of the subset, 300 L-BFGS steps
+[   267 s, peak 6.1 GB] read 1: 20.2 s; 19494 objects kept, curvature from 1956508 in 11 s; mode found in 178 s (2467 gradients, largest left 0.01), 1.3e+02 sd away
+[   348 s, peak 6.2 GB] read 2: 18.8 s; 18769 objects kept, curvature from 1947713 in 12 s; mode found in 51 s (697 gradients, largest left 0.0008), 10 sd away
+[   384 s, peak 6.2 GB] read 3: 21.1 s; 18497 objects kept, curvature from 1946688 in 13 s; mode found in 2 s (8 gradients, largest left 0.0008), 0.24 sd away
+[   414 s, peak 6.2 GB] geometry for NUTS in 29 s
+[  1459 s, peak 6.3 GB] NUTS on the summary, 4 chains x (250 + 250): 1073 s; 39 gradients per draw, 0 divergences; over the 403 dimensions max R-hat 1.055, smallest bulk ESS 53; over the cells 237
+[  1519 s, peak 6.3 GB] check read with 64 draws in 60 s: exact minus summary log-likelihood has sd 0.080 over draws

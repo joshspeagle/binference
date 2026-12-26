@@ -89,7 +89,7 @@ The goal is the **population distribution** $\rho \in \Delta^{K-1}$ (the fractio
 - Continuous population densities: smooth parametric maps and normalising flows / flow matching, behind an optional JAX extra.
 - Sample-variance (overdispersion) models.
 - A JAX/GPU backend.
-- Minibatch methods for $N \gtrsim 10^8$.
+- Catalogues larger than memory ([design](larger-than-memory.md)).
 - Covariate-dependent populations.
 - Exporters to qp, SACC, CosmoSIS and RAIL.
 
@@ -627,7 +627,7 @@ recorded what would justify revisiting flows, JAX, hierarchical models and N-D t
    - Uncertainty comes from ensembles, bootstrap or HMC over small flows, all judged by SBC against the Dirichlet reference. Meta's `flow_matching` package is CC BY-NC licensed, so it is avoided.
    - Revisit with an input and population model that needs a continuous density beyond the existing bases.
 2. **Sample-variance (overdispersion) models:** 3sDir-like inflation, or $\rho_\text{sample}\sim\mathrm{Dir}(c\,\rho_\text{pop})$.
-3. **Speed:** a JAX/GPU backend for the likelihood kernels and NUTS, and minibatch or stochastic methods for very large N. Revisit with a measured memory or compute bottleneck.
+3. **Speed:** a JAX/GPU backend for the likelihood kernels and NUTS, and catalogues larger than memory ([design](larger-than-memory.md)). Revisit with a measured memory or compute bottleneck.
 4. **Selection:** uncertain selection functions, and selection on observed data with per-object terms.
 5. **Model comparison:** evidences via nested-sampling integrations, and cross-validation utilities for choosing binnings and priors.
 6. **Interoperability:** qp, SACC, CosmoSIS n(z)-realisation exports, a RAIL summariser wrapper, and a QuaPy-compatible quantifier wrapper.
