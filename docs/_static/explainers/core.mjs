@@ -36,11 +36,11 @@ function logGamma(a, u) {
 export const dirichlet = (alpha, u) => softmax(alpha.map((a) => logGamma(a, u))).map((x) => Math.max(x, 1e-300));
 
 // A draw of the 2^levels bin fractions of a Polya tree with a flat base measure (PolyaTree):
-// each split at depth h (the root has h = 1) is Dir(c h^power, c h^power).
-export function polya(levels, c, u, power = 2) {
+// each split at depth h (the root has h = 1) is Dir(c h, c h).
+export function polya(levels, c, u) {
   let rho = [1];
   for (let h = 1; h <= levels; h++) {
-    const a = c * h ** power;
+    const a = c * h;
     rho = rho.flatMap((r) => { // a Beta(a, a) share, from two log-gamma variates
       const v = 1 / (1 + Math.exp(logGamma(a, u) - logGamma(a, u)));
       return [Math.max(r * v, 1e-300), Math.max(r * (1 - v), 1e-300)];

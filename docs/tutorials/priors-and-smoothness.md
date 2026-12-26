@@ -52,8 +52,9 @@ mystnb:
       under four priors. The truth is dashed.
   image:
     alt: Four stacked step plots of density against z from 0 to 3. Under the Dirichlet
-      prior the bands are wide and the median is ragged. Under the Pólya tree the median
-      is smooth but biased, too high below z of about 0.3 and too low at the two peaks.
+      prior the bands are wide and the median is ragged. Under the Pólya tree the bands are
+      narrower and the median less ragged, but above the truth at the first peak and below
+      it on either side.
       Under the random walk and the Gaussian process the bands are narrow and smooth,
       and follow the dashed truth with its two peaks.
 ---
@@ -141,7 +142,7 @@ for name, s in sorted(scores.items(), key=lambda kv: -kv[1]):
 ```
 
 Higher is better, and the best prior scores zero. Here the two smoothness priors score
-above the other two. A difference of a few units on 100 objects is suggestive, not
+above the Dirichlet, and the Pólya tree is close to them. A difference of a few units on 100 objects is suggestive, not
 decisive. For a more careful comparison, cross-validate over several folds, for example
 with {class}`~binference.PopulationEstimator` and its `score` method.
 
@@ -149,7 +150,8 @@ with {class}`~binference.PopulationEstimator` and its `score` method.
 :tags: [remove-cell]
 
 smooth_scores = [scores["random walk (order 2)"], scores["Gaussian process"]]
-assert min(smooth_scores) > max(scores["Dirichlet(1)"], scores["Pólya tree"])
+assert min(smooth_scores) > scores["Dirichlet(1)"]
+assert abs(scores["Pólya tree"] - min(smooth_scores)) < 1
 ```
 
 ## A prior centred on a reference

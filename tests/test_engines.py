@@ -1155,7 +1155,7 @@ def test_polya_tree_map_avoids_boundary_zeros(seed):
     bins = Bins.linear(0, 1, 16)
     rho = np.r_[np.full(12, 1 / 12), np.zeros(4)]
     mock = binference.simulate.mock_1d(300, bins, density=rho, noise=0.02, rng=seed + 8)
-    m = PopulationModel(mock.likelihoods, P.PolyaTree(c=1.0))
+    m = PopulationModel(mock.likelihoods, P.PolyaTree(c=1.0, power=2.0))
     assert m.prior.unbounded_density()
     est = MAP(m).run()
     assert est.info["space"] == "unconstrained"
