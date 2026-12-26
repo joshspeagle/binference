@@ -587,3 +587,6 @@ Append-only. One entry per working session (or per step within a long session).
 - #280 to #282 (PR #283) merged.
 - #284: `from_gaussian` meets `tol` for objects much narrower than a log bin
   (DECISIONS #159). `from_density` with narrow distribution objects has the same errors.
+- #284 (PR #285) merged.
+- #286: the same error fixed in the other callers of the adaptive quadrature: `from_density`,
+  `Density` masses and selection averages (DECISIONS #160).
