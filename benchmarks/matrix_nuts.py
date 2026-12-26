@@ -160,7 +160,8 @@ def _rail_like(rng):
 # -- the matrix --------------------------------------------------------------------------
 
 FLAT = {"dirichlet": lambda: P.Dirichlet(1.0)}
-SMOOTH = {**FLAT, "randomwalk": lambda: P.LogisticRandomWalk()}
+# the random walk's default hyperprior when the matrix was run
+SMOOTH = {**FLAT, "randomwalk": lambda: P.LogisticRandomWalk(scale=P.HalfNormal(1.0))}
 ALL = {
     **SMOOTH,
     "dirichlet0.1": lambda: P.Dirichlet(0.1),

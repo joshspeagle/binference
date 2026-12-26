@@ -395,6 +395,25 @@ def test_random_walk_roughness(rng):
         assert second.std() == pytest.approx(tau, rel=0.1)
 
 
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_default_random_walk_spreads_alike_on_any_number_of_bins(order, rng):
+    # a fixed hyperprior on the differences lets the spread around the trend grow as
+    # K ** (order - 1/2): 20 times from 120 to 400 bins at order 3
+    spread = {}
+    for K in (120, 400):
+        b = P.LogisticRandomWalk(order).bind(Bins.linear(0.0, 1.0, K))
+        eta = np.log(b.sample(4000, rng))
+        x = np.vander(np.linspace(-1, 1, K), order)
+        wiggle = eta - (x @ np.linalg.lstsq(x, eta.T, rcond=None)[0]).T
+        spread[K] = np.median(wiggle.std(axis=1))
+    assert spread[400] == pytest.approx(spread[120], rel=0.1)
+    # few bins keep HalfNormal(1), and a scale given is used as it is
+    few = P.LogisticRandomWalk(order).bind(Bins.linear(0.0, 1.0, 8))
+    assert few.hypers[0][1].scale == 1.0
+    given = P.LogisticRandomWalk(order, scale=P.HalfNormal(1.0)).bind(Bins.linear(0.0, 1.0, 300))
+    assert given.hypers[0][1].scale == 1.0
+
+
 def test_random_walk_2d_structure():
     bins = Bins.grid(np.linspace(0, 1, 6), np.linspace(0, 1, 5))
     b = P.LogisticRandomWalk(order=1, scale=1.0).bind(bins)
