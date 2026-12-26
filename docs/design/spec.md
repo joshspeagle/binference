@@ -415,7 +415,8 @@ All engines take a `PopulationModel`, accept `rng` (SPEC 7: an int seed, `numpy.
 1. Gibbs for a selection (not a smoothed injection selection) or response inferred jointly with a conjugate prior and integer weights.
 2. Gibbs for a conjugate prior with integer weights when the fraction of missing information $f$ at the MAP is at most `gibbs_max_missing` (0.98), run for $\lceil 1.2\,t\,\tau_{\rm int}/n_\text{chains}\rceil$ draws per chain (at least 1000) for a smallest bulk ESS above $t$ = `target_ess` (400), with $\tau_{\rm int}$ predicted from the data and the prior (DECISIONS #162). Either Gibbs run is extended until its bulk ESS and $\hat R$ pass; if that is projected to need more than `max_gibbs_draws` (25,000) draws per chain, the next candidate runs instead (DECISIONS #89).
 3. Importance-corrected Laplace, kept when its $\hat k$ check passes and its importance ESS is at least `target_ess`; also kept, flagged approximate, above `nnz_limit` ($2\times10^7$) stored likelihood entries, or when it is the only candidate left.
-4. NUTS.
+4. Gibbs, when $f$ is above the threshold but at most 0.98 with the prior's concentrations counted (DECISIONS #165).
+5. NUTS.
 
 Engine options passed to `infer` rule out the candidates that do not take them. The choice and its reason are in `result.info["auto_method"]` and `result.info["auto_reason"]`. The thresholds come from the benchmark matrix, `benchmarks/matrix.py` (DECISIONS #42), whose results are in `docs/how-it-works/auto.md`.
 

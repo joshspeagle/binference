@@ -42,7 +42,8 @@ number of draws **per chain**. If auto chooses Laplace, it draws four times
 ## What auto does
 
 {term}`Auto <auto>` runs Gibbs where Gibbs mixes well, then importance-corrected
-Laplace where its check passes, and NUTS otherwise. The rules, and the benchmark of
+Laplace where its check passes, then Gibbs again where the prior makes it mix well enough,
+and NUTS otherwise. The rules, and the benchmark of
 every engine against long reference runs that set them, are in the
 {doc}`how auto chooses <../how-it-works/auto>`. {class}`binference.inference.Auto` lists its
 options.

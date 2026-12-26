@@ -601,3 +601,5 @@ Append-only. One entry per working session (or per step within a long session).
   (DECISIONS #162).
 - #271: `PolyaTree`'s default `power` is 1. With 2, intervals were too narrow where the
   population is steep (DECISIONS #161).
+- `auto` tries Gibbs between Laplace and NUTS where the prior makes it mix well enough
+  (DECISIONS #165, following #162).
