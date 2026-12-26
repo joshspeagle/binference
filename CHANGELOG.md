@@ -57,6 +57,9 @@ changes" section sets out.
   (#281).
 - `binning_bias` rebuilds Gaussian likelihoods with the `sparse=` and `rtol=` they were built
   with. It had rebuilt them with the defaults, usually dense (#282).
+- `Likelihoods.from_gaussian` meets `tol` on log and other non-linear bins when `sigma` is
+  much smaller than a bin, or warns where `max_depth` is too small. Objects near a bin edge
+  could lose their share in the neighbouring bin (#284).
 
 ## [0.3.0] - 2026-11-27
 

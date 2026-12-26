@@ -584,3 +584,6 @@ Append-only. One entry per working session (or per step within a long session).
 - #280, #281, #282: exact quantiles at 0 and 1 no longer depend on rounding, `mock_1d`
   posteriors stay finite far from the interim prior, and `binning_bias` keeps the storage
   options (DECISIONS #156 to #158).
+- #280 to #282 (PR #283) merged.
+- #284: `from_gaussian` meets `tol` for objects much narrower than a log bin
+  (DECISIONS #159). `from_density` with narrow distribution objects has the same errors.
