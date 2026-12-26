@@ -211,7 +211,7 @@ print(result.data_support.round(1))
 On a grid with many empty cells a flat Dirichlet can put much of the population where the
 data have nothing, and `infer` warns when it does. The posterior share in those bins is
 
-```python
+```{code-cell} python
 empty = result.data_support < 0.1
 print(result.samples[:, empty].sum(axis=1).mean())
 ```
