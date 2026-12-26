@@ -168,6 +168,17 @@ def test_truncated_mock_likelihoods_leave_the_posteriors_alone():
     assert np.sum(truncated.likelihoods.toarray() == 0) > np.sum(full.likelihoods.toarray() == 0)
 
 
+def test_mock_posteriors_are_finite_far_from_the_interim_prior():
+    bins = Bins.linear(0, 3, 30, mask=np.arange(30) != 1)
+    kwargs = {"noise": (0.02, 0.05), "rng": 3}
+    m = mock_1d(200, bins, interim=stats.uniform(0, 0.4), **kwargs)
+    np.testing.assert_allclose(m.posteriors.sum(axis=1), 1.0)
+    far = m.measurements["mean"] > 2  # tens of sigma beyond the prior, whose last bin is 2
+    assert far.any() and np.all(m.posteriors[far].argmax(axis=1) == 2)
+    one = mock_1d(200, bins, interim=stats.uniform(0, 0.1), **kwargs).posteriors
+    assert np.all(one[:, 0] == 1.0)
+
+
 def test_mock_2d_categorical_unfolding():
     m2 = mock_2d(300, rng=5)
     assert m2.likelihoods.K == 400 and m2.truth.values.shape == (300, 2)
@@ -208,6 +219,14 @@ def test_exact_posterior_quantiles_of_a_narrow_posterior_match_the_beta_marginal
     for k in range(3):
         truth = stats.beta(a[k], a.sum() - a[k])
         np.testing.assert_allclose(ex.quantile(q, k), truth.ppf(q), atol=0.05 * truth.std())
+
+
+def test_the_extreme_exact_quantiles_are_the_outermost_nodes_with_weight():
+    # rounding puts the sum of these weights above one
+    lk = Likelihoods(np.eye(2), weights=np.array([600.0, 400.0]))
+    ex = binference.validation.exact_posterior(lk)
+    x = ex.points[ex.weights > 0, 0]
+    np.testing.assert_array_equal(ex.quantile([0.0, 1.0], 0), [x.min(), x.max()])
 
 
 def test_exact_posterior_refuses_a_prior_beside_a_model():

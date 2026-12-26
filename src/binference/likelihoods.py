@@ -1318,6 +1318,8 @@ class Likelihoods:
         _check_storage(sparse, rtol)
         tail = _common(weights, selection, selection_mode, drop_empty, fractional_weights)
         N = mu.shape[0]
+        # kept so that binning_bias can rebuild the likelihoods on a basis
+        options = {"tol": tol, "max_depth": max_depth, "sparse": sparse, "rtol": rtol}
         log_inside = np.empty(N)  # each object's log mass in the active bins, before rtol
         if cov is not None:
             nd = bins.ndim
@@ -1345,7 +1347,7 @@ class Likelihoods:
                 lk = cls._build(rows, bins, sparse=sparse, rtol=rtol, **tail)
                 lk.meta.update(source="gaussian")
                 _attach_per_object(lk, gaussian_mean=mu, gaussian_cov=np.array(C))
-                lk.meta["gaussian_options"] = {"tol": tol, "max_depth": max_depth}
+                lk.meta["gaussian_options"] = options
                 _record_outside(lk, _outside(log_inside), warn_outside)
                 return lk
             sigma = np.sqrt(var)  # independent axes (correlations below 1e-12): exact
@@ -1411,7 +1413,7 @@ class Likelihoods:
         lk.meta.update(source="gaussian")
         # kept so that true values can be drawn from the likelihood within bins
         _attach_per_object(lk, gaussian_mean=mu, gaussian_sigma=np.array(sig))
-        lk.meta["gaussian_options"] = {"tol": tol, "max_depth": max_depth}  # for a rebuild
+        lk.meta["gaussian_options"] = options
         _record_outside(lk, _outside(log_inside), warn_outside)
         return lk
 

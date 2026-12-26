@@ -76,3 +76,11 @@ def test_bins_without_spread_are_not_compared_and_inf_prints_as_inf():
         check = res.binning_bias(rng=0, n_warmup=20)
     assert np.isnan(check.z[-1]) and np.isinf(check.n_crit[-1])
     assert "inf" in repr(check)
+
+
+def test_gaussian_likelihoods_rebuild_with_their_storage_options():
+    lk = Likelihoods.from_gaussian(np.linspace(0.1, 0.9, 40), BINS, 0.05, sparse=True, rtol=1e-4)
+    rebuilt = binference.results._rebuild_gaussian(lk, binference.Basis(BINS, order=1))
+    assert rebuilt.is_sparse
+    values = rebuilt.toarray()
+    assert values[values > 0].min() >= 1e-4  # truncated as the fit's are

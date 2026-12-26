@@ -94,7 +94,12 @@ class ExactPosterior:
         # or the quantiles snap to the nodes
         x, inverse = np.unique(self.points[:, k], return_inverse=True)
         w = np.bincount(inverse, weights=self.weights)
-        return np.interp(q, np.cumsum(w) - 0.5 * w, x)
+        # trim nodes without weight from the ends and divide by the computed sum, so that
+        # q = 0 and 1 give the outermost nodes with weight
+        has = np.flatnonzero(w)
+        x, w = x[has[0] : has[-1] + 1], w[has[0] : has[-1] + 1]
+        c = np.cumsum(w)
+        return np.interp(q, (c - 0.5 * w) / c[-1], x)
 
 
 def exact_posterior(

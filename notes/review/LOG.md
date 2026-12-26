@@ -581,3 +581,6 @@ Append-only. One entry per working session (or per step within a long session).
 - #276 and #270 (PR #279): the `LogisticGP` docstring gives the measured accuracy of the
   default box, which stays at 3 (DECISIONS #155), and the validation page explains the
   coverage of small true fractions.
+- #280, #281, #282: exact quantiles at 0 and 1 no longer depend on rounding, `mock_1d`
+  posteriors stay finite far from the interim prior, and `binning_bias` keeps the storage
+  options (DECISIONS #156 to #158).

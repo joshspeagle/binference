@@ -44,6 +44,9 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | #275 | Exact quantiles with tied quadrature nodes | done (#277) |
 | #276 | Stated accuracy of the default `LogisticGP` box | done (#279, DECISIONS #155) |
 | #270 | Coverage of small true fractions explained in the docs | done (#279) |
+| #280 | Exact quantiles at 0 and 1 independent of rounding | done (DECISIONS #156) |
+| #281 | Finite `mock_1d` posteriors far from the interim prior | done (DECISIONS #157) |
+| #282 | `binning_bias` keeps the likelihoods' storage options | done (DECISIONS #158) |
 
 ## Deferred ideas
 
