@@ -47,6 +47,7 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | #280 | Exact quantiles at 0 and 1 independent of rounding | done (DECISIONS #156) |
 | #281 | Finite `mock_1d` posteriors far from the interim prior | done (DECISIONS #157) |
 | #282 | `binning_bias` keeps the likelihoods' storage options | done (DECISIONS #158) |
+| #284 | `from_gaussian` accurate for objects much narrower than a log bin | done (DECISIONS #159) |
 
 ## Deferred ideas
 
