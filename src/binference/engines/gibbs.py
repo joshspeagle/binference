@@ -41,7 +41,7 @@ class Gibbs(MarkovEngine):
     The marginal posterior of the population is the same as NUTS's; Gibbs
     additionally yields joint draws of the labels. It mixes slowly when
     per-object PDFs are broad compared with the bins (a large fraction of
-    missing information; see :meth:`PopulationModel.missing_information`), so
+    missing information; see :meth:`PopulationModel.gibbs_autocorrelation_time`), so
     check the effective sample sizes.
 
     Parameters

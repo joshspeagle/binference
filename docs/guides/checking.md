@@ -76,7 +76,7 @@ Problems with the inputs raise an `InputWarning`:
 - with `check(support_min=...)`, bins whose {term}`data support` is low ({doc}`bins`).
 
 Where it can, a warning ends with a hint. After Gibbs, the hint gives the
-{term}`missing information` and the autocorrelation time it implies.
+{term}`missing information` and the autocorrelation time predicted from it and the prior.
 `check(strict=True)` raises a `binference.DiagnosticsError` instead of warning. Every
 message, its cause and its fix are on the {doc}`warnings page
 <../reference/warnings>`. A result from an approximate engine has

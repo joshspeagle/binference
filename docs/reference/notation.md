@@ -44,6 +44,8 @@ other indices are declared where they are used. The {doc}`glossary` defines the 
 | $\hat n_k(\rho)$ | expected counts, $\sum_iw_ir_{ik}(\rho)$ | `model.expected_counts` | [model](../how-it-works/model.md#the-population-model) |
 | $g_k$ | KKT ratio $W^{-1}\sum_iw_iL_{ik}/(L_i\cdot\hat\rho)$; with a flat prior and no selection the KKT gap is $\max_kg_k-1$ | `kkt_gap` | [point estimates](../how-it-works/point-estimates.md#the-certificate) |
 | $f$ | fraction of missing information | `model.missing_information` | [point estimates](../how-it-works/point-estimates.md#missing-information) |
+| $f_{\rm G}$ | fraction of missing information with the prior's concentrations counted as known labels: Gibbs's lag-one autocorrelation | `model.gibbs_autocorrelation_time`, $(1+f_{\rm G})/(1-f_{\rm G})$ | [engines](../how-it-works/engines.md#mixing-and-missing-information) |
+| $A$ | total concentration of a Dirichlet prior, $\sum_k\alpha_k$ | | [engines](../how-it-works/engines.md#mixing-and-missing-information) |
 | $I_{\rm obs}$, $I_c$ | observed and complete-data information | | [point estimates](../how-it-works/point-estimates.md#missing-information) |
 
 ## Selection and responses

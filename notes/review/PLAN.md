@@ -50,6 +50,7 @@ The stages below track the work agreed in #225. Stage 4 follows the earlier stag
 | #284 | `from_gaussian` accurate for objects much narrower than a log bin | done (DECISIONS #159) |
 | #286 | Narrow peaks kept across bin edges in every adaptive bin average | done (DECISIONS #160) |
 | #271 | `PolyaTree` interval coverage where the population is steep | done (DECISIONS #161) |
+| #272 | Gibbs's run length counts the prior | done (DECISIONS #162) |
 
 ## Deferred ideas
 

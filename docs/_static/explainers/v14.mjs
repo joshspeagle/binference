@@ -91,7 +91,9 @@ export const controls = [
 const { min, max, step } = controls[0];
 const CASES = linspace(min, max, Math.round((max - min) / step) + 1).map((width) => {
   const { L } = mock(N, width * BIN, EDGES, 14, FLAT);
-  return { width, L, f: missing(L, RHO) };
+  const f = missing(L, RHO);
+  const fG = (f * N) / (N + K); // K: the prior's total concentration
+  return { width, L, f, fG, tau: (1 + fG) / (1 - fG) };
 });
 
 export function compute({ width }) {
@@ -105,8 +107,8 @@ export function compute({ width }) {
   return { ...c, rho: RHO };
 }
 
-export const readout = (state, { f, bin, lag1: a }) =>
-  `f = ${fmt(f, 3)}, so τ ≈ ${+((1 + f) / (1 - f)).toPrecision(2)}; lag-one autocorrelation of ρ${sub(bin + 1)}: ${fmt(a, 2)}`;
+export const readout = (state, { f, fG, tau, bin, lag1: a }) =>
+  `f = ${fmt(f, 3)} and f_G = ${fmt(fG, 3)}, so τ ≈ ${+tau.toPrecision(2)}; lag-one autocorrelation of ρ${sub(bin + 1)}: ${fmt(a, 2)}`;
 
 export function draw({ width }, { f, chain, bin }) {
   const trace = chain.map((r) => r[bin]);

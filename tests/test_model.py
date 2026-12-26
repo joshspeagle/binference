@@ -323,8 +323,8 @@ def test_missing_information_is_nan_where_a_sparse_prior_outweighs_the_data():
         MAP(m, space="simplex", max_iter=3).run()  # warns, does not crash
 
 
-def _em_jacobian_radius(m, value, h=1e-6):
-    # spectral radius of the EM map at its fixed point, in isometric log-ratios (fractions,
+def _jacobian_radius(step, m, value, h=1e-6):
+    # spectral radius of the map `step` at its fixed point, in isometric log-ratios (fractions,
     # which need not be normalised: V's columns sum to zero) or log-rates
     if m.kind == "rates":
         to_x, to_value = np.log, np.exp
@@ -333,7 +333,7 @@ def _em_jacobian_radius(m, value, h=1e-6):
         to_x, to_value = (lambda v: V.T @ np.log(v)), (lambda x: softmax(V @ x))
 
     def F(x):
-        return to_x(em_update(m, to_value(x)))
+        return to_x(step(to_value(x)))
 
     x0 = to_x(value)
     J = np.column_stack([(F(x0 + h * e) - F(x0 - h * e)) / (2 * h) for e in np.eye(x0.size)])
@@ -363,7 +363,61 @@ def test_missing_information_is_the_rate_of_em(mode, prior):
     m = PopulationModel(mock.likelihoods, prior, selection=sel)
     mode_value = MAP(m, algorithm="em", max_iter=100000).run().value
     f = m.missing_information(mode_value, include_prior=True)
-    np.testing.assert_allclose(f, _em_jacobian_radius(m, mode_value), atol=1e-4)
+    np.testing.assert_allclose(
+        f, _jacobian_radius(lambda v: em_update(m, v), m, mode_value), atol=1e-4
+    )
+
+
+@pytest.mark.parametrize("mode", [None, "on_truth", "on_measurement"])
+@pytest.mark.parametrize(
+    "prior",
+    [
+        P.Dirichlet(1.0),
+        P.Dirichlet(50.0),
+        P.GammaRates(200.0, 1.0),
+        P.GeneralizedDirichlet(50.0),
+        P.PolyaTree(),
+    ],
+    ids=repr,
+)
+def test_gibbs_autocorrelation_time_is_the_rate_of_the_conditional_mean_map(mode, prior):
+    # Gibbs's mean step takes the population to E[population | expected counts], whose
+    # contraction r where it stands still is the lag-one autocorrelation of small moves
+    mock = binference.simulate.mock_1d(
+        500, Bins.linear(0, 3, 6), density="uniform", noise=0.5, rng=1
+    )
+    sel = None if mode is None else Selection(np.linspace(1.0, 0.3, 6), mode)
+    m = PopulationModel(mock.likelihoods, prior, selection=sel)
+
+    def step(v):
+        counts = m._complete_counts(v, m.expected_counts(v))
+        return m.prior.vb_mean(m.prior.vb_update(counts, exposure=m._exposure))
+
+    v = np.full(6, 1 / 6) if m.kind == "fractions" else np.full(6, m.W / m._S.sum())
+    for _ in range(5000):
+        v = step(v)
+    tau = m.gibbs_autocorrelation_time(v)
+    r = (tau - 1) / (tau + 1)
+    np.testing.assert_allclose(r, _jacobian_radius(step, m, v), atol=1e-4)
+    assert r < m.missing_information(v)  # the prior's concentrations are known labels
+
+
+def test_gibbs_autocorrelation_time_with_flat_likelihoods_is_set_by_the_prior_alone():
+    # exact: the draws' lag-one autocorrelation is N / (N + A), a time of 1 + 2 N / A
+    lk = Likelihoods(np.ones((300, 10)), Bins.linear(0, 1, 10))
+    value = np.full(10, 0.1)
+    for prior, A in (
+        (P.Dirichlet(3.0), 30.0),
+        (P.DirichletTree([[*range(5)], [*range(5, 10)]], 4.0), 8.0),
+    ):
+        tau = PopulationModel(lk, prior).gibbs_autocorrelation_time(value)
+        assert tau == pytest.approx(1 + 2 * 300 / A, rel=1e-6)
+    # a prior too weak to curve the log posterior downward away from its modes
+    mock = binference.simulate.mock_1d(300, Bins.linear(0, 3, 15), noise=0.15, rng=1)
+    m = PopulationModel(mock.likelihoods, P.Dirichlet(0.05))
+    assert m.gibbs_autocorrelation_time(np.full(15, 1 / 15)) == np.inf
+    with pytest.raises(ValueError, match="conjugate prior"):
+        PopulationModel(lk, P.LogisticNormal()).gibbs_autocorrelation_time(value)
 
 
 @pytest.mark.parametrize(
