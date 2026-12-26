@@ -208,6 +208,21 @@ flags such bins.
 print(result.data_support.round(1))
 ```
 
+On a grid with many empty cells a flat Dirichlet can put much of the population where the
+data have nothing, and `infer` warns when it does. The posterior share in those bins is
+
+```python
+empty = result.data_support < 0.1
+print(result.samples[:, empty].sum(axis=1).mean())
+```
+
+- **Mask cells you know to be empty**, with `Bins.grid(..., mask=...)`. The fit is also
+  faster, with fewer cells. Fix the mask by a rule set in advance, such as a magnitude limit.
+  A mask drawn around the same data uses them twice, which can make the intervals too
+  narrow.
+- **Use a smoothness prior** ({doc}`priors`) when no such rule exists. It lets the empty
+  region fall toward zero together.
+
 If the outer bins have little support, merge them or narrow the range. To compare two
 binnings directly, score each fit on held-out objects with `result.log_predictive`
 ({doc}`results`).

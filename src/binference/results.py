@@ -69,6 +69,13 @@ INJECTIONS_MIN_RECOVERED = 20
 #: :data:`INJECTIONS_MIN_RECOVERED`.
 INJECTIONS_SPARSE_SHARE_MAX = 0.1
 
+#: A bin whose data support is below this many objects is empty as far as the data tell.
+EMPTY_SUPPORT_MAX = 0.1
+
+#: Largest share of the population that a prior may put into bins the data leave empty (see
+#: :data:`EMPTY_SUPPORT_MAX`).
+EMPTY_SHARE_MAX = 0.1
+
 
 # ----------------------------------------------------------------------------
 # Summary table
@@ -220,11 +227,13 @@ class _IndividualMixin:
         return plot_individual(self, i, **kwargs)
 
     def _input_problems(self) -> tuple[list[str], list[str]]:
-        """The problems with the inputs, and hints: the sample noise at the fit, and
-        injections too few where much of the population lies, for every engine."""
+        """The problems with the inputs, and hints, for every engine: injections too few
+        where much of the population lies, the sample noise at the fit, and population in
+        bins the data leave empty."""
         problems, hints = self._injection_problems()
-        noise, noise_hints = self._sample_noise_problems()
-        return problems + noise, hints + noise_hints
+        for more, more_hints in (self._sample_noise_problems(), self._empty_bin_problems()):
+            problems, hints = problems + more, hints + more_hints
+        return problems, hints
 
     def _injection_problems(self) -> tuple[list[str], list[str]]:
         spec = self.model.selection_spec if self.model is not None else None
@@ -266,6 +275,33 @@ class _IndividualMixin:
                 f"> {SAMPLE_VARIANCE_MAX:g} at the fitted population"
             ],
             ["draw more samples per object, or use wider bins or floor="],
+        )
+
+    def _empty_bin_problems(self) -> tuple[list[str], list[str]]:
+        # pseudo-counts only: a smoothness prior is meant to extend the fit past the data
+        if self.model is None or not self.model.prior.conjugate:
+            return [], []
+        support, spec = self.data_support, self.model.selection_spec
+        empty = support < EMPTY_SUPPORT_MAX
+        if spec is not None and spec._recovered is not None:  # reported with the injections
+            empty &= spec._recovered >= INJECTIONS_MIN_RECOVERED
+        # beyond the share the data themselves put there, at most their support
+        share = float(self._rho_draws().mean(axis=0)[empty].sum())
+        share -= float(support[empty].sum() / self.model.W)
+        if share <= EMPTY_SHARE_MAX:
+            return [], []
+        return (
+            [
+                f"the prior puts {share:.0%} of the population in {empty.sum()} bins that the "
+                f"data leave empty (data support below {EMPTY_SUPPORT_MAX:g} objects)"
+            ],
+            [
+                "mask bins known to be empty (Bins.grid(mask=...)), use a smoothness prior, or "
+                "use fewer bins"
+                if spec is None
+                else "the selection may hide objects there; keep to bins where it lets objects "
+                "through, or use a smoothness prior"
+            ],
         )
 
     def _warn_inputs(self) -> None:
@@ -1675,7 +1711,7 @@ class PopulationResult(_IndividualMixin):
         Sampler problems raise a :class:`~binference.ConvergenceWarning`; problems
         with the inputs (Monte Carlo noise of sample likelihoods, binned counts
         the response does not describe, injections too few where much of the population
-        lies) an :class:`~binference.InputWarning`.
+        lies, a prior that fills bins the data leave empty) an :class:`~binference.InputWarning`.
         For binned inputs with more measured than truth bins, the counts are
         tested with :meth:`Response.predictive_pvalue` over ``n_predictive``
         draws, and flagged below ``predictive_p_min``. With ``support_min``, bins whose

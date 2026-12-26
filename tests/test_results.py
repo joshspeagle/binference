@@ -1,6 +1,7 @@
 """Tests for PopulationResult and PointEstimate (spec 7; R-OUT-*)."""
 
 import pickle
+import re
 import warnings
 
 import numpy as np
@@ -574,6 +575,34 @@ def test_check_reports_missing_information_when_gibbs_mixes_slowly():
     with pytest.warns(binference.ConvergenceWarning, match=r"missing information [01]\.\d\d"):
         res.check()
     assert 0.5 < res.diagnostics["missing_information"] <= 1.0
+
+
+def test_a_flat_dirichlet_that_fills_the_empty_cells_of_a_sparse_grid_is_flagged():
+    edges = np.linspace(0, 1, 21)
+    bins = Bins.grid(edges, edges)
+    rho = binference.simulate.population(bins, "banana")
+    rho = np.where(rho > 1e-3 * rho.max(), rho, 0.0) / rho.sum()
+    mock = binference.simulate.mock_2d(600, bins, density=rho, noise=0.03, rng=1)
+    kw = {"method": "gibbs", "n_chains": 2, "n_warmup": 100, "n_samples": 100, "rng": 0}
+    res = binference.infer(mock.likelihoods, **kw, check=False)
+    with pytest.warns(binference.InputWarning, match=r"in \d+ bins that the data leave") as rec:
+        res._warn_inputs()
+    # each cell the data leave empty keeps its pseudo-count: alpha = 1 of N + K in all
+    empty = res.data_support < 0.1
+    share = empty.sum() / (600 + bins.K)
+    assert res.samples[:, empty].sum(axis=1).mean() == pytest.approx(share, abs=0.01)
+    stated = float(re.search(r"puts (\d+)%", str(rec[0].message))[1]) / 100
+    assert stated == pytest.approx(share, abs=0.02)
+    assert rho[empty].sum() < 0.01
+
+    # a mask fixed in advance removes the cells, and one pseudo-count in all puts little there
+    masked = Bins.grid(edges, edges, mask=bins.unflatten(rho) > 0)
+    lk = binference.Likelihoods.from_gaussian(
+        mock.measurements["mean"], masked, mock.measurements["sigma"], warn_outside=False
+    )
+    binference.infer(lk, **kw, check=False)._warn_inputs()  # a warning is an error here
+    prior = binference.priors.Dirichlet(0.1)
+    binference.infer(mock.likelihoods, prior, **kw, check=False)._warn_inputs()
 
 
 @pytest.mark.parametrize("n", [0, -1, 2.5])

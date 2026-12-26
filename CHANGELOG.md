@@ -21,6 +21,11 @@ changes" section sets out.
   `Likelihoods.from_gaussian`, so large mocks on fine grids can store their likelihoods
   sparse (#269).
 
+- `infer` and `check()` warn when a Dirichlet-family or Gamma prior puts more than 10% of the
+  population into bins the data leave empty, as a flat Dirichlet does on a sparse grid (#274).
+  `check(strict=True)` raises there. The priors and bins guides say how to estimate the share
+  beforehand and what to do.
+
 ### Changed
 
 - With the default `sparse=None`, every `from_*` constructor stores its likelihoods
